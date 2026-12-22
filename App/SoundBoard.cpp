@@ -1,12 +1,49 @@
 #include "SoundBoard.h"
 
+#include <algorithm>
+#include <array>
+
 namespace CurryVSWemby
 {
 namespace
 {
 constexpr auto masterVolume = 0.7f;
 constexpr auto crowdVolume = 0.55f;
+
+struct CrowdLevel
+{
+    float clipTime = 0.f;
+    float level = 1.f;
+};
+
+// The winning shot leaves the hands at 53 and is in the net at 55.7.
+constexpr auto crowdLevels = std::array {CrowdLevel {53.f, 1.f},
+                                         CrowdLevel {53.8f, 0.3f},
+                                         CrowdLevel {55.68f, 0.3f},
+                                         CrowdLevel {55.85f, 1.6f},
+                                         CrowdLevel {57.5f, 1.6f},
+                                         CrowdLevel {59.5f, 1.f}};
 } // namespace
+
+float crowdLevelAt(float clipTime)
+{
+    auto before = crowdLevels.front();
+
+    for (const auto& after: crowdLevels)
+    {
+        if (clipTime < after.clipTime)
+        {
+            auto length = std::max(after.clipTime - before.clipTime, 0.001f);
+            auto x = std::clamp((clipTime - before.clipTime) / length, 0.f, 1.f);
+            auto amount = x * x * (3.f - 2.f * x);
+            return before.level + (after.level - before.level) * amount;
+        }
+
+        before = after;
+    }
+
+    return before.level;
+}
 
 MakeASound::MSampler::MixerOptions soundBoardMixerOptions()
 {
@@ -65,6 +102,13 @@ void SoundBoard::startCrowd()
 {
     if (auto crowd = samples.find(crowdSound); crowd != samples.end())
         mixer.playMusic(crowd->second);
+}
+
+void SoundBoard::setCrowdMoment(float clipTime)
+{
+    if (auto volume = crowdVolume * crowdLevelAt(clipTime);
+        volume != mixer.getMusicVolume())
+        mixer.setMusicVolume(volume);
 }
 
 void SoundBoard::play(const Vector<SoundCue>& cues)

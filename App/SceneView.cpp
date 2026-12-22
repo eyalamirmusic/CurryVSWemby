@@ -4,16 +4,18 @@
 #include <eacp/Core/Utils/Format.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace CurryVSWemby
 {
 namespace
 {
-constexpr auto environmentIntensity = 0.55f;
-constexpr auto bloomIntensity = 0.2f;
 constexpr auto exposureStep = 0.5f;
 constexpr auto orbitSensitivity = 0.5f;
+
+// More of the story than this between two frames is a jump, not playback.
+constexpr auto longestFrameGap = 0.25f;
 
 // A frame later than this is a stall, not playback: the story waits for it.
 constexpr auto longestStep = 0.1f;
@@ -55,14 +57,9 @@ std::optional<Span<const std::uint8_t>> bundledSound(const std::string& name)
 
 SceneView::SceneView(EACPModels::Model model)
     : story(readStory(model.extras))
-    , director(makeShots(), story.duration)
+    , director(makeShots(), story.duration, impactsIn(story.cues))
 {
     setSampleCount(1);
-
-    options.shadows.enabled = true;
-    options.environmentIntensity = environmentIntensity;
-    options.bloom.enabled = true;
-    options.bloom.intensity = bloomIntensity;
 
     navigation.sensitivity = orbitSensitivity;
     navigation.room = arena();
@@ -71,6 +68,11 @@ SceneView::SceneView(EACPModels::Model model)
         EnvironmentLighting::fromHdr(EACPModels::makeNeutralEnvironment()));
 
     ballNode = EACPModels::findNode(model, "Ball");
+
+    for (const auto* name: {"Steph_Torso", "Wemby_Torso"})
+        if (auto node = EACPModels::findNode(model, name); node >= 0)
+            playerNodes.add(node);
+
     scene.setModel(std::move(model));
 
     if (scene.hasAnimations())
@@ -90,14 +92,14 @@ float SceneView::time() const
     return scene.hasAnimations() ? scene.getPlayer().getTime() : 0.f;
 }
 
-EACPModels::Vec3 SceneView::ballPosition() const
+EACPModels::Vec3 SceneView::positionOf(int node) const
 {
-    return transformPoint(scene.getEvaluatedPose().worldMatrixOf(ballNode), Vec3 {});
+    return transformPoint(scene.getEvaluatedPose().worldMatrixOf(node), Vec3 {});
 }
 
 EACPModels::SceneCamera SceneView::currentCamera() const
 {
-    return directed ? director.cameraAt(time(), ballPosition())
+    return directed ? director.cameraAt(time(), positionOf(ballNode))
                     : orbit.sceneCamera();
 }
 
@@ -111,14 +113,64 @@ void SceneView::takeOverCamera()
     directed = false;
 }
 
+void SceneView::focusOnPlayers(const EACPModels::SceneCamera& camera,
+                               int pictureHeight)
+{
+    auto players = EACPModels::Vector<Vec3> {};
+
+    for (auto node: playerNodes)
+        players.add(positionOf(node));
+
+    focusOnSubjects(options.depthOfField, camera, players, pictureHeight);
+}
+
+int SceneView::currentShot() const
+{
+    return directed ? director.shotAt(time()) : orbitShot;
+}
+
+bool SceneView::startsAfresh() const
+{
+    auto step = time() - drawnTime;
+    return currentShot() != drawnShot || step < 0.f || step > longestFrameGap;
+}
+
+// The traced light, the antialiasing and the motion blur build on the frames
+// before, which a cut or a jump leaves showing something else.
+void SceneView::followLastFrame(int pictureHeight)
+{
+    if (startsAfresh())
+        renderer.resetTemporalHistory();
+
+    openShutter(options.motionBlur, shutter, time() - drawnTime, pictureHeight);
+    drawnShot = currentShot();
+    drawnTime = time();
+}
+
+void SceneView::lightenLook(int steps)
+{
+    auto exposure = options.exposure;
+    stepsDown = steps;
+    options = makeFilmLook(quality, stepsDown);
+    options.exposure = exposure;
+}
+
 void SceneView::render(GPU::Frame& frame)
 {
+    auto size = frame.pixelSize();
+    auto height = static_cast<int>(size.y);
+    auto camera = currentCamera();
+
+    followLastFrame(height);
+    fitLookToPicture(options, quality, stepsDown, static_cast<int>(size.x), height);
+    focusOnPlayers(camera, height);
     renderer.render(
-        frame, scene.getGpuModel(), currentCamera(), options, scene.deformation());
+        frame, scene.getGpuModel(), camera, options, scene.deformation());
 }
 
 PlayerView::PlayerView()
     : SceneView(sceneOrPlaceholder())
+    , clock(story.duration)
     , cues(story.cues)
 {
     setHandlesMouseEvents(true);
@@ -141,14 +193,36 @@ void PlayerView::update(Threads::FrameTime frameTime)
     if (!scene.hasAnimations() || !scene.getPlayer().isPlaying())
         return;
 
-    scene.update(std::min(static_cast<float>(frameTime.delta), longestStep));
+    clock.advance(std::min(static_cast<float>(frameTime.delta), longestStep));
+    showTime(clock.clipTime());
+    sounds.setCrowdMoment(time());
     sounds.play(cues.advanceTo(time()));
     updateTitle();
 }
 
+void PlayerView::render(GPU::Frame& frame)
+{
+    keepUp();
+    SceneView::render(frame);
+}
+
+// Times the frames that are drawn: a display link may tick between them.
+void PlayerView::keepUp()
+{
+    auto now = Time::Instant::now();
+    auto sinceLast = (now - std::exchange(lastFrame, now)).seconds();
+
+    if (scene.getPlayer().isPlaying() && governor.addFrame(sinceLast))
+        lightenLook(governor.stepsDown());
+}
+
 void PlayerView::jumpTo(float seconds)
 {
+    clock.seekClip(seconds);
     showTime(seconds);
+
+    // However short the jump, nothing moved through it.
+    renderer.resetTemporalHistory();
     cues.seek(seconds);
     sounds.silence();
 }

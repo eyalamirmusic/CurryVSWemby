@@ -4,13 +4,16 @@ add_library(curry-vs-wemby-story STATIC
         CameraDirector.cpp
         Shots.cpp
         SoundBoard.cpp
-        Story.cpp)
+        Story.cpp
+        TimeWarp.cpp)
 
 target_include_directories(curry-vs-wemby-story PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(curry-vs-wemby-story PUBLIC eacp-models MakeASound::MSampler)
 set_default_target_setting(curry-vs-wemby-story)
 
 eacp_add_app(CurryVSWemby
+        FilmLook.cpp
+        LookGovernor.cpp
         Main.cpp
         Offline.cpp
         SceneView.cpp
@@ -33,3 +36,29 @@ eacp_models_bundle_assets(CurryVSWemby
 
 eacp_set_gui_subsystem(CurryVSWemby)
 set_default_target_setting(CurryVSWemby)
+
+# CurryVSWemby-page writes the whole app as one file,
+# <build>/WebPages/CurryVSWemby.html.
+if (EMSCRIPTEN)
+    # eacp has no option for its page's look, so this directory's apps get its
+    # template with Web/PageHead.html added. eacp reads the variable when this
+    # directory is done; here it hides the cache entry of the same name.
+    set(page_head "${CMAKE_CURRENT_SOURCE_DIR}/Web/PageHead.html")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${page_head}")
+    file(READ "${EACP_WEB_PAGE_TEMPLATE}" page)
+    file(READ "${page_head}" head)
+    string(FIND "${page}" "</head>" head_end)
+
+    if (head_end EQUAL -1)
+        message(FATAL_ERROR "${EACP_WEB_PAGE_TEMPLATE} has no </head> to add "
+                "${page_head} to")
+    endif ()
+
+    string(REPLACE "</head>" "${head}</head>" page "${page}")
+    string(REPLACE "@EACP_WEB_PAGE_NAME@" "Curry VS Wemby" page "${page}")
+    set(EACP_WEB_PAGE_TEMPLATE "${CMAKE_CURRENT_BINARY_DIR}/WebPage.html")
+    file(WRITE "${EACP_WEB_PAGE_TEMPLATE}" "${page}")
+
+    include("${EACPModels_SOURCE_DIR}/CMake/WebPages.cmake")
+    eacp_models_web_single_page(CurryVSWemby)
+endif ()

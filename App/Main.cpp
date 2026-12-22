@@ -6,6 +6,7 @@
 int main(int argc, char** argv)
 {
     auto film = CurryVSWemby::FilmSettings {};
+    auto part = CurryVSWemby::FilmPart {};
     auto soundtrack = eacp::FilePath {};
 
     auto cli = eacp::Args::Parser {"CurryVSWemby",
@@ -15,8 +16,11 @@ int main(int argc, char** argv)
                "draw the film's frames as PNGs into this folder and exit");
     cli.option("--fps", film.framesPerSecond, "frames a second for --film (30)")
         .atLeast(1);
-    cli.option("--from", film.from, "where --film starts, in seconds");
-    cli.option("--to", film.to, "where --film ends, in seconds (the clip's end)");
+    cli.option("--from",
+               part.from,
+               "where --film or --soundtrack starts, in seconds of playback");
+    cli.option(
+        "--to", part.to, "where they end, in seconds of playback (the film's end)");
     cli.option("--width", film.width, "the width of a --film frame (1280)")
         .atLeast(1);
     cli.option("--height", film.height, "the height of a --film frame (720)")
@@ -27,10 +31,10 @@ int main(int argc, char** argv)
         return *code;
 
     if (!film.folder.empty())
-        return CurryVSWemby::renderFilm(film);
+        return CurryVSWemby::renderFilm(film, part);
 
     if (!soundtrack.empty())
-        return CurryVSWemby::renderSoundtrack(soundtrack);
+        return CurryVSWemby::renderSoundtrack(soundtrack, part);
 
     auto options = eacp::Graphics::WindowOptions {.title = "Curry VS Wemby",
                                                   .width = 1280,

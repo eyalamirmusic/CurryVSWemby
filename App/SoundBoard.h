@@ -30,6 +30,9 @@ public:
     Vector<std::string> loadAll(const Story& story);
 
     void startCrowd();
+
+    // Has the crowd as loud as it is at a moment of the clip.
+    void setCrowdMoment(float clipTime);
     void play(const Vector<SoundCue>& cues);
 
     // Holds the crowd and cuts what is ringing, until resume().
@@ -48,6 +51,10 @@ private:
     std::map<std::string, MakeASound::MSampler::SamplePtr> samples;
     bool muted = false;
 };
+
+// How loud the crowd's murmur is at a moment of the clip, 1 being as usual: it
+// holds its breath while the winning shot flies, and surges as it goes in.
+float crowdLevelAt(float clipTime);
 
 // Voices enough for a dunk, its landing, the crowd and what still rings.
 MakeASound::MSampler::MixerOptions soundBoardMixerOptions();

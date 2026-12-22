@@ -3,11 +3,13 @@
 import json
 import math
 import struct
+import zlib
 
 import numpy as np
 
 GAP = 0.0022
 BEVEL = 0.0055
+UV_RANGE = 16.0                # metres either side of 0 a texture coordinate reaches
 
 
 def rx(a):
@@ -90,18 +92,41 @@ def _box_template():
 _BOX = _box_template()
 
 
+def _block_template():
+    """The box's six faces, without the bevels between them."""
+    sign, _, normal, index = _BOX
+    flat = np.flatnonzero((np.abs(normal) > .99).any(1))
+    place = {old: new for new, old in enumerate(flat)}
+    return sign[flat], normal[flat], np.array([place[i] for i in index if i in place])
+
+
+_BLOCK = _block_template()
+
+
+def box_mapped(position, normal):
+    """Metres across the plane each normal faces most, X first where it has one."""
+    facing = np.abs(normal).argmax(1)
+    across, up = np.array([2, 0, 0])[facing], np.array([1, 2, 1])[facing]
+    row = np.arange(len(position))
+    return np.stack([position[row, across], position[row, up]], 1)
+
+
 class Mesh:
     """Triangles by material name."""
 
     def __init__(self):
         self.parts = {}
 
-    def add(self, material, position, normal, index):
-        rows = self.parts.setdefault(material, [[], [], [], 0])
+    def add(self, material, position, normal, index, uv=None):
+        """`uv` is in metres. Every piece starts somewhere else in the texture,
+        so its marks end at its edges."""
+        rows = self.parts.setdefault(material, [[], [], [], 0, []])
         rows[0].append(position)
         rows[1].append(normal)
         rows[2].append(np.asarray(index) + rows[3])
         rows[3] += len(position)
+        start = np.mean(position, 0) @ [[17.13, 41.77], [29.51, 13.39], [37.91, 23.17]] % 2
+        rows[4].append((box_mapped(position, normal) if uv is None else uv) + start)
 
     def box(self, material, centre, half, rotation=None, bevel=BEVEL):
         sign, inset, normal, index = _BOX
@@ -111,6 +136,22 @@ class Mesh:
         if rotation is not None:
             p, n = p @ rotation.T, n @ rotation.T
         self.add(material, p + np.asarray(centre, float), n, index)
+
+    def block(self, material, centre, half, rotation=None):
+        """A box with sharp edges, at a quarter of the triangles, for what is
+        only seen from afar."""
+        p, n = _BLOCK[0] * np.asarray(half, float), _BLOCK[1]
+        if rotation is not None:
+            p, n = p @ rotation.T, n @ rotation.T
+        self.add(material, p + np.asarray(centre, float), n, _BLOCK[2])
+
+    def bar(self, material, start, end, half):
+        """A square block from one point to another."""
+        start, end = np.array(start, float), np.array(end, float)
+        y = unit(end - start)
+        x = unit(np.cross(y, [.013, .017, 1] if abs(y[2]) < .9 else [.013, 1, .017]))
+        self.block(material, (start + end) / 2, (half, np.linalg.norm(end - start) / 2, half),
+                   np.stack([x, y, np.cross(x, y)], 1))
 
     def lathe(self, material, centre, profile, segments=12, rotation=None, smooth=True):
         """Turn (radius, y) points, listed from the bottom up, round the Y axis."""
@@ -131,7 +172,9 @@ class Mesh:
                 tri.append(np.stack([i, i + m + 1, i + 1], 1))
             if rotation is not None:
                 p, n = p @ rotation.T, n @ rotation.T
-            self.add(material, p + np.asarray(centre, float), n, np.concatenate(tri).ravel())
+            slant = math.hypot(r1 - r0, y1 - y0)
+            uv = np.stack([np.tile(a * max(r0, r1), 2), np.repeat([0, slant], m)], 1)
+            self.add(material, p + np.asarray(centre, float), n, np.concatenate(tri).ravel(), uv)
 
     def cylinder(self, material, centre, radius, height, segments=12, rotation=None, bottom=False):
         h, b = height / 2, min(0.004, height * 0.25)
@@ -160,7 +203,8 @@ class Mesh:
         tri = np.concatenate([np.stack([k, k + 1, k + m + 1], 1), np.stack([k, k + m + 1, k + m], 1)])
         if rotation is not None:
             p, n = p @ rotation.T, n @ rotation.T
-        self.add(material, p + np.asarray(centre, float), n, tri.ravel())
+        uv = np.stack(np.broadcast_arrays(a * radius, b * tube), 2).reshape(-1, 2)
+        self.add(material, p + np.asarray(centre, float), n, tri.ravel(), uv)
 
     def quad(self, material, corners):
         """Four corners, counter-clockwise seen from the front."""
@@ -237,6 +281,8 @@ FONT = {
     "E": "111100110100111", "P": "111101111100100", "H": "101101111101101",
     "B": "110101110101110", "Y": "101101010010010",
     "M": "1000111011101011000110001", "W": "1000110001101011101110001",
+    "D": "110101101101110", "F": "111100110100100", "G": "111100101101111",
+    "L": "100100100100111", "N": "10011101101110011001", "O": "111101101101111", " ": "00000",
 }
 
 
@@ -267,11 +313,74 @@ def srgb(hexcode):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+def tiling_noise(random, size, across, down):
+    """Smooth noise from 0 to 1 that tiles, with about `across` by `down`
+    features in a size x size tile."""
+    fy, fx = np.meshgrid(np.fft.fftfreq(size, 1 / size), np.fft.fftfreq(size, 1 / size), indexing="ij")
+    keep = np.exp(-(fx / across) ** 2 - (fy / down) ** 2)
+    keep[0, 0] = 0
+    noise = np.fft.ifft2(np.fft.fft2(random.standard_normal((size, size))) * keep).real
+    return np.clip(noise / noise.std() * .22 + .5, 0, 1)
+
+
+def hairlines(random, size, count, longest):
+    """Fine, slightly bent scratches from 0 to 1, tiling."""
+    out = np.zeros((size, size))
+    for _ in range(count):
+        length = int(random.uniform(.2, 1) * longest)
+        angle = random.uniform(0, 2 * math.pi) + random.uniform(-.5, .5) * np.linspace(0, 1, length)
+        x = (random.uniform(0, size) + np.cumsum(np.cos(angle))).astype(int) % size
+        y = (random.uniform(0, size) + np.cumsum(np.sin(angle))).astype(int) % size
+        fade = np.sin(np.linspace(0, math.pi, length)) * random.uniform(.3, 1)
+        out[y, x] = np.maximum(out[y, x], fade)
+    return out
+
+
+def png(pixels):
+    """An 8-bit RGB PNG of a (height, width, 3) array of 0 to 1."""
+    rows = np.round(np.clip(pixels, 0, 1) * 255).astype(np.int16)
+    # the "up" filter: each row less the one above it
+    rows[1:] -= rows[:-1].copy()
+    height, width = rows.shape[:2]
+    data = np.concatenate([np.full((height, 1), 2, np.uint8),
+                           (rows % 256).astype(np.uint8).reshape(height, -1)], 1)
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(data.tobytes(), 9)) + chunk(b"IEND", b""))
+
+
+class Finish:
+    """A surface shared by materials: a tiling map scaling their roughness,
+    maybe one scaling their colour, the metres a tile covers, and a clear coat
+    as (strength, roughness)."""
+
+    def __init__(self, tile, roughness, colour=None, coat=None):
+        self.tile, self.coat = tile, coat
+        # glTF reads roughness from green and metalness from blue
+        ones = np.ones_like(roughness)
+        self.roughness = png(np.stack([ones, roughness, ones], 2))
+        self.colour = None if colour is None else png(np.repeat(colour[:, :, None], 3, 2))
+
+
 class GlbWriter:
-    def __init__(self, materials):
+    def __init__(self, materials, finishes):
         self.blob, self.views, self.accessors = bytearray(), [], []
         self.materials, self.used, self.meshes = materials, [], []
+        self.finishes, self.images = finishes, []
         self.shared = {}
+
+    def texture(self, image, tile):
+        if image not in self.shared:
+            self.views.append({"buffer": 0, "byteOffset": len(self.blob), "byteLength": len(image)})
+            self.blob += image
+            self.blob += b"\0" * (-len(self.blob) % 4)
+            self.images.append({"bufferView": len(self.views) - 1, "mimeType": "image/png"})
+            self.shared[image] = len(self.images) - 1
+        return {"index": self.shared[image], "extensions": {
+            "KHR_texture_transform": {"scale": [UV_RANGE / size for size in tile]}}}
 
     def accessor(self, array, kind, target=None, bounds=False):
         array = np.ascontiguousarray(array)
@@ -285,9 +394,11 @@ class GlbWriter:
         self.blob += b"\0" * (-len(self.blob) % 4)
         self.views.append(view)
         item = {"bufferView": len(self.views) - 1, "count": len(array), "type": kind,
-                "componentType": {"float32": 5126, "uint32": 5125, "uint16": 5123, "int8": 5120}[array.dtype.name]}
-        if array.dtype == np.int8:
-            # KHR_mesh_quantization: normals in signed bytes, padded to four
+                "componentType": {"float32": 5126, "uint32": 5125, "uint16": 5123, "int16": 5122,
+                                  "int8": 5120}[array.dtype.name]}
+        if array.dtype in (np.int8, np.int16):
+            # KHR_mesh_quantization: normals in signed bytes, padded to four,
+            # and texture coordinates in signed shorts
             item["normalized"] = True
             view["byteStride"] = 4
         if bounds:
@@ -305,14 +416,19 @@ class GlbWriter:
 
     def mesh(self, name, mesh):
         primitives = []
-        for material, (p, n, i, count) in mesh.parts.items():
+        for material, (p, n, i, count, uv) in mesh.parts.items():
             if material not in self.used:
                 self.used.append(material)
             dtype = np.uint16 if count < 65535 else np.uint32
+            attributes = {
+                "POSITION": self.accessor(np.concatenate(p).astype(np.float32), "VEC3", 34962, True),
+                "NORMAL": self.accessor(self.packed(np.concatenate(n)), "VEC3", 34962)}
+            if material in self.finishes:
+                uv = np.concatenate(uv) / UV_RANGE
+                assert np.abs(uv).max() <= 1, f"{name} is too large for its texture coordinates"
+                attributes["TEXCOORD_0"] = self.accessor(np.round(uv * 32767).astype(np.int16), "VEC2", 34962)
             primitives.append({
-                "attributes": {
-                    "POSITION": self.accessor(np.concatenate(p).astype(np.float32), "VEC3", 34962, True),
-                    "NORMAL": self.accessor(self.packed(np.concatenate(n)), "VEC3", 34962)},
+                "attributes": attributes,
                 "indices": self.accessor(np.concatenate(i).astype(dtype), "SCALAR", 34963),
                 "material": self.used.index(material)})
         self.meshes.append({"name": name, "primitives": primitives})
@@ -330,6 +446,17 @@ class GlbWriter:
             out["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": glow}}
         if alpha < 1:
             out["alphaMode"] = "BLEND"
+        finish = self.finishes.get(name)
+        if finish:
+            surface, rough_map = out["pbrMetallicRoughness"], self.texture(finish.roughness, finish.tile)
+            surface["metallicRoughnessTexture"] = rough_map
+            if finish.colour:
+                surface["baseColorTexture"] = self.texture(finish.colour, finish.tile)
+            if finish.coat:
+                strength, coat_rough = finish.coat
+                out.setdefault("extensions", {})["KHR_materials_clearcoat"] = {
+                    "clearcoatFactor": strength, "clearcoatRoughnessFactor": coat_rough,
+                    "clearcoatRoughnessTexture": rough_map}
         return out
 
     def write(self, path, root, animations, extras, generator):
@@ -373,13 +500,18 @@ class GlbWriter:
                 clip["channels"].append({"sampler": len(clip["samplers"]) - 1,
                                          "target": {"node": ids[id(node)], "path": path_name}})
             clips.append(clip)
+        materials = [self.material(m) for m in self.used]
         gltf = {"asset": {"version": "2.0", "generator": generator, "extras": extras},
-                "extensionsUsed": ["KHR_lights_punctual", "KHR_materials_emissive_strength",
-                                   "KHR_mesh_quantization"],
+                "extensionsUsed": ["KHR_lights_punctual", "KHR_materials_clearcoat",
+                                   "KHR_materials_emissive_strength", "KHR_mesh_quantization",
+                                   "KHR_texture_transform"],
                 "extensionsRequired": ["KHR_mesh_quantization"],
                 "extensions": {"KHR_lights_punctual": {"lights": lights}},
                 "scene": 0, "scenes": [{"name": root.name, "nodes": [0]}], "nodes": nodes,
-                "meshes": self.meshes, "materials": [self.material(m) for m in self.used],
+                "meshes": self.meshes, "materials": materials,
+                "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
+                "textures": [{"sampler": 0, "source": i} for i in range(len(self.images))],
+                "images": self.images,
                 "cameras": cameras, "animations": clips, "accessors": self.accessors,
                 "bufferViews": self.views, "buffers": [{"byteLength": len(self.blob)}]}
         text = json.dumps(gltf, separators=(",", ":")).encode()

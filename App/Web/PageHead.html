@@ -1,0 +1,107 @@
+<!-- Added by App/CMakeLists.txt to the head of eacp's page for the app: the
+     picture fills the window, with eacp's header, status line and output pane
+     hidden. The program's output goes to the browser console, and what a
+     visitor has to know, such as a browser without WebGPU, to #notice. -->
+<style>
+  html, body { background: #0c0a09; }
+  header, #status, #output { display: none !important; }
+  #stage { position: fixed; inset: 0; }
+  #notice {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow: auto;
+    color: #e7e5e4;
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-align: center;
+    pointer-events: none;
+  }
+  #notice span { max-width: 34em; }
+  #notice.failed span {
+    padding: 16px 22px;
+    border-radius: 12px;
+    background: #1c1917;
+  }
+  body.claimed #notice:not(.failed) { display: none; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () =>
+{
+    const status = document.getElementById('status');
+    const output = document.getElementById('output');
+    const notice = document.createElement('div');
+    const message = document.createElement('span');
+
+    notice.id = 'notice';
+    notice.setAttribute('role', 'status');
+    message.textContent = 'Loading Curry VS Wemby';
+    notice.append(message);
+    document.body.append(notice);
+
+    // The first failure is the one that explains the rest.
+    const fail = text =>
+    {
+        if (notice.className === 'failed')
+            return;
+
+        message.textContent = text;
+        notice.className = 'failed';
+    };
+
+    const needsWebGPU = () => fail(
+        'Curry VS Wemby is drawn with WebGPU, which is not available in this browser. '
+        + 'Try an up-to-date Chrome, Edge or Safari, with graphics acceleration '
+        + 'turned on.');
+
+    const started = () => document.body.classList.contains('claimed');
+
+    const readLine = line =>
+    {
+        const text = line.textContent.trimEnd();
+        const isError = line.className === 'err';
+
+        (isError ? console.error : console.log)(text);
+
+        if (/^WebGPU: no device/.test(text))
+            needsWebGPU();
+        else if (/^WebGPU: the device was lost/.test(text))
+            fail('The browser lost its connection to the graphics card. '
+                 + 'Reload the page to start again.');
+        else if (isError && !started()
+                 && /^(page error|unhandled rejection|could not load)/.test(text))
+            fail(`Curry VS Wemby could not start (${text}). Reloading the page may help.`);
+    };
+
+    const readStatus = () =>
+    {
+        if (status.className === 'blocked')
+            fail(status.textContent);
+        else if (status.className === 'failed')
+            fail('Curry VS Wemby stopped because of an error. Reload the page to start '
+                 + 'again; the browser console has the details.');
+    };
+
+    if (!navigator.gpu)
+        needsWebGPU();
+    else
+        navigator.gpu.requestAdapter()
+            .then(adapter => adapter || needsWebGPU(), needsWebGPU);
+
+    // eacp's script has already run, so take what it has said so far as well.
+    [...output.children].forEach(readLine);
+    readStatus();
+
+    new MutationObserver(changes =>
+    {
+        for (const change of changes)
+            change.addedNodes.forEach(readLine);
+    }).observe(output, {childList: true});
+
+    new MutationObserver(readStatus)
+        .observe(status, {attributes: true, childList: true});
+});
+</script>

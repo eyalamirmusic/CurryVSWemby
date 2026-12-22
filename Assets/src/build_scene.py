@@ -23,7 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
-from bricklib import (GlbWriter, Mesh, Node, quat, rx, ry, rz, text_cells, unit)
+from bricklib import (Finish, GlbWriter, Mesh, Node, hairlines, quat, rx, ry, rz, text_cells,
+                      tiling_noise, unit)
 
 FPS = 30
 U = 0.073                      # one brick cell; Steph is 26 of them, Wemby 52
@@ -36,20 +37,59 @@ RANDOM = random.Random(30)
 
 # name: (sRGB, roughness, metallic, emissive strength, alpha)
 MATERIALS = {
-    "Teal": ("0a8f96", .28, 0), "Gold": ("f7b719", .28, 0), "White": ("f2f1ea", .3, 0),
-    "Black": ("16171b", .3, 0), "Charcoal": ("34373f", .3, 0), "Silver": ("b9bec6", .3, 0),
-    "SkinSteph": ("c98d5e", .38, 0), "SkinWemby": ("80502f", .38, 0),
-    "HairSteph": ("2a1a12", .4, 0), "HairWemby": ("17100d", .4, 0),
-    "Red": ("d2281f", .3, 0), "Orange": ("e8701a", .5, 0), "Mouth": ("5a1512", .4, 0),
-    "WoodA": ("d9a05b", .32, 0), "WoodB": ("cf934c", .32, 0), "WoodC": ("e0ab69", .32, 0),
-    "Paint": ("0b7f88", .32, 0), "Line": ("f5f3ea", .4, 0), "Apron": ("1d2f55", .35, 0),
-    "Wall": ("18203a", .6, 0), "Seat": ("2b3a66", .45, 0), "Net": ("f5f5f5", .6, 0),
+    "Teal": ("0a8f96", .5, 0), "Gold": ("f7b719", .5, 0), "White": ("f2f1ea", .5, 0),
+    "Black": ("16171b", .5, 0), "Charcoal": ("34373f", .5, 0), "Silver": ("b9bec6", .5, 0),
+    "SkinSteph": ("c98d5e", .58, 0), "SkinWemby": ("875532", .58, 0),
+    "HairSteph": ("2a1a12", .6, 0), "HairWemby": ("17100d", .6, 0),
+    "Red": ("d2281f", .5, 0), "Orange": ("e8701a", .5, 0), "Mouth": ("5a1512", .4, 0),
+    "WoodA": ("cf8f4a", .27, 0), "WoodB": ("bf7d3a", .27, 0), "WoodC": ("d99f5a", .27, 0),
+    "Paint": ("0b7f88", .27, 0), "Line": ("f5f3ea", .22, 0), "Apron": ("1d2f55", .35, 0),
+    "Wall": ("18203a", .6, 0), "Seat": ("1d2747", .5, 0), "Net": ("f5f5f5", .6, 0),
     "Steel": ("8b929c", .35, .6), "Panel": ("0d0f14", .4, 0),
     "StarGlow": ("ffd21f", .3, 0, 2.2, 1.0), "ScoreTeal": ("3fe0e0", .4, 0, 2.5, 1.0),
     "ScoreSilver": ("ffffff", .4, 0, 1.8, 1.0),
-    "CrowdRed": ("b8433a", .5, 0), "CrowdBlue": ("3e6fb5", .5, 0), "CrowdGreen": ("4f9a5b", .5, 0),
-    "CrowdYellow": ("d9b13c", .5, 0), "CrowdTan": ("c99b72", .5, 0), "CrowdBrown": ("7a4e33", .5, 0),
+    "Blue": ("3e6fb5", .5, 0),
+    # the crowd sits in the dark, and in quieter colours than the players
+    "CrowdRed": ("68292a", .6, 0), "CrowdBlue": ("27426c", .6, 0), "CrowdGreen": ("2c5237", .6, 0),
+    "CrowdYellow": ("705c26", .6, 0), "CrowdTan": ("775b46", .6, 0), "CrowdBrown": ("493024", .6, 0),
+    "CrowdTeal": ("0b5257", .6, 0), "CrowdGold": ("80621a", .6, 0), "CrowdWhite": ("6b6d77", .6, 0),
+    "CrowdCharcoal": ("23252c", .6, 0), "CrowdHair": ("1c1310", .6, 0),
+    "CrowdBlond": ("7d6236", .6, 0), "CrowdGrey": ("5b5a5e", .6, 0),
+    "Truss": ("3d434f", .5, 0), "Lamp": ("fff0d2", .4, 0, 2.6, 1.0),
+    "LampTeal": ("4fd8ff", .4, 0, 2.4, 1.0), "LampViolet": ("c58bff", .4, 0, 2.4, 1.0),
+    # the boards round the court stay dimmer than the scoreboard
+    "LedTeal": ("2fc4c8", .4, 0, 1.2, 1.0), "LedGold": ("f0ab22", .4, 0, 1.0, 1.0),
+    "LedWhite": ("d8dce4", .4, 0, .8, 1.0), "LedViolet": ("8a55e0", .4, 0, 1.1, 1.0),
+    "Dust": ("b9a88f", .9, 0), "Flash": ("eef4ff", .4, 0, 14, 1.0),
+    "TrailTeal": ("2be3e3", .4, 0, 5, 1.0), "TrailGold": ("ffb81f", .4, 0, 5, 1.0),
 }
+
+
+def plastic(coat):
+    """Handled plastic: smudges and hairline scratches under a glossy coat of
+    the given strength."""
+    random, size = np.random.default_rng(7), 512
+    smudges = np.clip(tiling_noise(random, size, 7, 7) * 2 - .8, 0, 1)
+    smudges *= .7 + .3 * tiling_noise(random, size, 60, 60)
+    return Finish((.7, .7), .55 + .3 * smudges + .45 * hairlines(random, size, 260, 150), coat=(coat, .22))
+
+
+def varnished_wood():
+    """Grain along X, under varnish worn unevenly. No clear coat: rays trace
+    the base's reflections only, so the base is the varnish."""
+    random, size = np.random.default_rng(11), 512
+    grain, pores = tiling_noise(random, size, 3, 45), tiling_noise(random, size, 9, 170)
+    worn = tiling_noise(random, size, 5, 3)
+    roughness = .55 + .25 * worn + .12 * grain + .3 * hairlines(random, size, 90, 220)
+    colour = 1 - .2 * grain - .28 * np.clip(pores * 2.4 - 1.4, 0, 1)
+    return Finish((1.6, .5), roughness, colour)
+
+
+FINISHES = {
+    **dict.fromkeys(["Teal", "Gold", "White", "Black", "Charcoal", "Silver", "Red"], plastic(1)),
+    # a full coat greys the darker browns
+    **dict.fromkeys(["SkinSteph", "SkinWemby", "HairSteph", "HairWemby"], plastic(.2)),
+    **dict.fromkeys(["WoodA", "WoodB", "WoodC", "Paint"], varnished_wood())}
 
 
 def smooth(x):
@@ -482,6 +522,7 @@ class Ball:
 BALL_PATH = Ball()
 SCORES = [(0.0, 0, 0)]         # time, Steph, Wemby
 BEATS, CUES, SWISH, CHEERS = [], [], [], []
+THREES = []                    # the release and the swish of each shot that goes in
 ABOVE_R, SHOOT_R, SHOOT_L = (-.25, 1, -.35), (-.35, -.75, -.8), (1, -.1, -.1)
 PALM_TOP = (0, .9, -.45)
 
@@ -547,6 +588,7 @@ def shoot(t, arc, make=True, height=.42):
         BALL_PATH.fly(t, t + arc, s.ball_at, RIM + [0, .02, 0])
         BALL_PATH.drop(t + arc, RIM, (0, -2.4, .35))
         score(t + arc + .05, steph=3)
+        THREES.append((t, t + arc))
 
 
 def dunk(t, start, run=.85, x=0.0, hop=.4, spin=0.0, two_hands=False, reward=2, after=1.0):
@@ -995,40 +1037,310 @@ def build_scoreboard(parent):
     return digits
 
 
+class Crowd:
+    """People in groups that each hop to their own beat. Their raised arms are
+    nodes of their own, which sink into the bodies when nobody cheers."""
+
+    GROUPS = "ABCDEF"
+    SHIRTS = ["CrowdRed", "CrowdBlue", "CrowdGreen", "CrowdYellow", "CrowdTeal", "CrowdWhite",
+              "CrowdCharcoal", "CrowdCharcoal"]
+    SKINS = ["CrowdTan", "CrowdBrown", "CrowdTan"]
+    HAIR = ["CrowdHair", "CrowdHair", "CrowdHair", "CrowdBrown", "CrowdBlond", "CrowdGrey"]
+    ARMS_DOWN = .68
+
+    def __init__(self):
+        self.random = random.Random(15)
+        self.cameras = []      # where each person would hold one
+        self.bodies = [Mesh() for _ in self.GROUPS]
+        self.arms = [Mesh() for _ in self.GROUPS]
+
+    def person(self, position, facing, near=False):
+        pick, r = self.random, ry(facing + self.random.uniform(-.2, .2))
+        group = pick.randrange(len(self.GROUPS))
+        body, tall, wide = self.bodies[group], pick.uniform(.8, 1.24), pick.uniform(.17, .22)
+        shirt, skin, hair = pick.choice(self.SHIRTS), pick.choice(self.SKINS), pick.choice(self.HAIR)
+        top, position = .6 * tall, position + [0, 0, 0]
+
+        def part(mesh, material, x, y, z, half, bevelled=False):
+            at = position + r @ np.array([x, y, z], float)
+            if bevelled and near:
+                mesh.box(material, at, half, r, .012)
+            else:
+                mesh.block(material, at, half, r)
+
+        part(body, shirt, 0, top / 2, 0, (wide, top / 2, .14), True)
+        if pick.random() < .3:
+            part(body, pick.choice(self.SHIRTS), 0, top * .62, 0, (wide + .004, .05, .144))
+        head, crown = top + .16, top + .31
+        self.cameras.append(position + r @ np.array([0, head + .08, .3]))
+        part(body, skin, 0, head, 0, (.13, .15, .13), True)
+        self.top_off(lambda *a: part(body, *a), shirt, hair, crown)
+
+        pose = pick.random()
+        if pose < .55:
+            for x in (-1, 1):
+                part(self.arms[group], skin, x * (wide - .05), top + .2, 0, (.045, .33, .05))
+        elif pose < .87:
+            for x in (-1, 1):
+                part(body, shirt, x * (wide + .045), top * .62, .03, (.045, top * .36, .06))
+        elif pose < .96:
+            colour = pick.choice(["CrowdTeal", "CrowdGold", "CrowdWhite"])
+            part(body, skin, wide, top + .12, 0, (.045, .28, .05))
+            part(body, colour, wide, top + .5, 0, (.12, .14, .05))
+            part(body, colour, wide + .05, top + .76, 0, (.045, .14, .045))
+        else:
+            for x in (-1, 1):
+                part(body, skin, x * wide, top + .14, .06, (.045, .3, .05))
+            y = top + .6
+            part(body, "CrowdWhite", 0, y, .1, (.36, .2, .015))
+            cells, width = text_cells(pick.choice(["30", "3", "GO", "1"]))
+            for cx, cy in cells:
+                at = r @ np.array([(cx + .5 - width / 2) * .06, y + (cy - 2) * .06, .118])
+                corners = [r @ np.array([sx * .028, sy * .028, 0])
+                           for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                body.quad("CrowdCharcoal", [position + at + c for c in corners])
+
+    def top_off(self, part, shirt, hair, crown):
+        style = self.random.random()
+        if style < .3:
+            part(hair, 0, crown + .02, -.005, (.137, .04, .14))
+        elif style < .48:
+            part(hair, 0, crown + .02, -.005, (.14, .045, .14))
+            part(hair, 0, crown - .17, -.125, (.15, .2, .04))
+        elif style < .6:
+            part(hair, 0, crown + .07, -.01, (.18, .1, .17))
+        elif style < .68:
+            part(hair, 0, crown + .02, -.005, (.137, .04, .14))
+            part(hair, 0, crown + .1, -.05, (.06, .06, .06))
+        elif style < .88:
+            colour = self.random.choice([shirt, *self.SHIRTS])
+            part(colour, 0, crown + .025, -.005, (.14, .05, .14))
+            part(colour, 0, crown - .005, .19, (.12, .015, .07))
+        elif style < .95:
+            colour = self.random.choice(self.SHIRTS)
+            part(colour, 0, crown + .02, 0, (.14, .055, .14))
+            part("CrowdWhite", 0, crown + .11, 0, (.04, .04, .04))
+
+    def nodes(self, parent):
+        return [(Node(f"Crowd{name}", parent, mesh=body), Node(f"CrowdArms{name}", parent, mesh=arms))
+                for name, body, arms in zip(self.GROUPS, self.bodies, self.arms)]
+
+    @classmethod
+    def heights(cls, group, t, level):
+        """How high a group's bodies and arms are, `level` of the way to a cheer."""
+        speed, phase, hop = 6.6 + .43 * ((group * 5) % 6), group * 1.3, .2 + .025 * ((group * 2) % 5)
+        body = level * hop * abs(math.sin(t * speed + phase))
+        wave = .05 * level * math.sin(t * speed * 2 + phase)
+        return body, body + wave - cls.ARMS_DOWN * (1 - level)
+
+
+class LedBoards:
+    """Boards of glowing cells: names that stay lit, between two sets of
+    chevrons that take turns."""
+
+    CELL = .075
+    WORDS = [("STEPH", "LedTeal"), ("LETS GO", "LedGold"), ("WEMBY", "LedWhite"), ("DEFENSE", "LedGold")]
+
+    def __init__(self):
+        self.lit, self.chase = Mesh(), [Mesh(), Mesh()]
+
+    def cells(self, mesh, colour, at, r, cells):
+        k, half = self.CELL, self.CELL * .43
+        square = np.array([[-half, -half, 0], [half, -half, 0], [half, half, 0], [-half, half, 0]])
+        for x, y in cells:
+            mesh.quad(colour, (square + [(x + .5) * k, (y + .5) * k, 0]) @ r.T + at)
+
+    def board(self, case, middle, facing, length, first=0):
+        """`middle` is the middle of the lit face."""
+        r, k = ry(facing), self.CELL
+        middle = np.array(middle, float)
+        case.block("Panel", middle - r @ [0, 0, .045], (length / 2, .3, .04), r)
+        for y in (-.32, .32):
+            case.block("CrowdWhite", middle + [0, y, 0] - r @ [0, 0, .045], (length / 2, .025, .06), r)
+        slots = 2 * max(1, round(length / 5.6))
+        slot = int(length / k) // slots
+        for i in range(slots):
+            corner = middle + r @ [((i - slots / 2) * slot) * k, -2.5 * k, .004]
+            if i % 2 == 0:
+                text, colour = self.WORDS[(first + i // 2) % len(self.WORDS)]
+                cells, width = text_cells(text)
+                self.cells(self.lit, colour, corner, r, [(x + (slot - width) // 2, y) for x, y in cells])
+                continue
+            for start in range(2, slot - 5, 5):
+                chevron = [(start + 2 - abs(y - 2) + wide, y) for y in range(5) for wide in (0, 1)]
+                self.cells(self.chase[start // 5 % 2], "LedViolet", corner, r, chevron)
+
+    def nodes(self, parent):
+        Node("LedBoards", parent, mesh=self.lit)
+        # what is hidden shrinks to its node: keep that under the floor
+        for mesh in self.chase:
+            for rows in mesh.parts.values():
+                rows[0] = [p + [0, 1, 0] for p in rows[0]]
+        return [Node(f"LedChase{'AB'[i]}", parent, (0, -1, 0), mesh=mesh)
+                for i, mesh in enumerate(self.chase)]
+
+
+def build_banners(parent):
+    """Brick banners on the walls, over the balcony."""
+    def banner(cloth, trim, text, cell, middle):
+        mesh, course = Mesh(), .32
+        for row in range(10):
+            edges = [-.7, 0, .7] if row % 2 else [-.7, -.35, .35, .7]
+            for a, b in zip(edges, edges[1:]):
+                mesh.box(trim if row in (0, 9) else cloth, ((a + b) / 2, (row - 4.5) * course, 0),
+                         ((b - a) / 2 - .004, course / 2 - .004, .06), bevel=.012)
+        rows = [text] if len(text) < 3 else list(text)
+        for i, letters in enumerate(rows):
+            cells, width = text_cells(letters)
+            for x, y in cells:
+                mesh.block(trim, ((x + .5 - width / 2) * cell,
+                                  middle + (y - 2 + (len(rows) - 1 - 2 * i) * 3) * cell, .07),
+                           (cell * .47, cell * .47, .03))
+        if len(rows) == 1:
+            star = [(.36 * (1 if k % 2 == 0 else .45) * math.sin(k * PI / 5),
+                     .36 * (1 if k % 2 == 0 else .45) * math.cos(k * PI / 5)) for k in range(10)][::-1]
+            mesh.prism("CrowdGold", star, .05, (0, .72, .08))
+        return mesh
+
+    steph, wemby = ("CrowdTeal", "CrowdGold"), ("CrowdCharcoal", "CrowdWhite")
+    designs = [banner(*steph, "STEPH", .082, 0), banner(*wemby, "1", .17, -.5),
+               banner(*steph, "30", .15, -.5), banner(*wemby, "WEMBY", .082, 0)]
+    places = [((x, 8.35, -19.7), 0) for x in (-10.6, -7, 7, 10.6)]
+    for side in (-1, 1):
+        places += [((side * 13.0, 8.35, z), -side * PI / 2) for z in (-16, -12, -8, -4, 0, 4, 8)]
+    places += [((x, 8.35, 11.7), PI) for x in (-9, -3, 3, 9)]
+    for i, (at, facing) in enumerate(places):
+        Node(f"Banner{i + 1:02}", parent, at, ry(facing), mesh=designs[i % 4])
+
+
+def build_rig(parent):
+    """The trusses under the roof, and a lamp wherever build_lights puts a
+    light. Every housing stays behind its light, out of its shadow rays."""
+    def truss(length):
+        mesh, bays = Mesh(), round(length)
+        bay = length / bays
+        for z in (-.3, .3):
+            for i in range(bays // 2):
+                mesh.box("Truss", ((i + .5) * 2 * bay - length / 2, 0, z), (bay - .008, .07, .07), bevel=.015)
+        mesh.block("Truss", (0, .6, 0), (length / 2, .07, .07))
+        for i in range(bays):
+            x = i * bay - length / 2
+            for z in (-.3, .3):
+                mesh.bar("Truss", (x, 0, z), (x + bay / 2, .6, 0), .028)
+                mesh.bar("Truss", (x + bay / 2, .6, 0), (x + bay, 0, z), .028)
+            mesh.bar("Truss", (x, 0, -.3), (x + bay, 0, .3), .022)
+        return mesh
+
+    across, along, roof = truss(26), truss(30), PANEL_HEIGHT + 1.1
+    for i, z in enumerate((-14.5, -11, -6, -1, 4)):
+        Node(f"TrussAcross{i + 1}", parent, (0, PANEL_HEIGHT + .4, z), mesh=across)
+    for i, x in enumerate((-8.8, -4.5, 4.5, 8.8)):
+        Node(f"TrussAlong{i + 1}", parent, (x, roof, -4), ry(PI / 2), mesh=along)
+    Node("TrussBack", parent, (0, 10, -17.7), mesh=across)
+    for side, name in ((-1, "Left"), (1, "Right")):
+        Node(f"Truss{name}", parent, (side * 10.8, 10, -4), ry(PI / 2), mesh=along)
+
+    lamps = Mesh()
+
+    def can(at, direction, lens="Lamp", radius=.17, length=.4):
+        y = unit(np.array(direction, float))
+        x = unit(np.cross(y, [.01, .02, 1] if abs(y[2]) < .9 else [1, .01, .02]))
+        r = np.stack([x, y, np.cross(x, y)], 1)
+        lamps.lathe("Black", at, [(0, -length), (radius * .6, -length), (radius, -length * .4),
+                                  (radius, 0)], 10, r)
+        lamps.lathe(lens, at, [(radius * .9, -.02), (0, -.02)], 10, r)
+
+    for i in range(13):
+        x = (i - 6) * 1.9
+        can((x, 9.7, -17.6), (-x * .5, -7, 12), radius=.2)
+    for side in (-1, 1):
+        for i in range(12):
+            can((side * 10.7, 9.7, -15.5 + i * 2.1), (-side * 9, -7, 0), radius=.2)
+        for z in (-14.5, -6, 4):
+            lamps.bar("Truss", (side * 10.8, 10.6, z), (side * 10.8, PANEL_HEIGHT + .4, z), .04)
+        lamps.bar("Truss", (side * 8.8, 10.6, -17.7), (side * 8.8, roof, -17.7), .04)
+        for z in (-14.5, -11, -6, -1, 4):
+            lamps.bar("Truss", (side * 12.8, 10.8, z), (side * 12.8, PANEL_HEIGHT + .4, z), .2)
+    for name, eye, target, *_ in SPOTS:
+        eye, d = np.array(eye, float), unit(np.array(target, float) - eye)
+        lens = {"RimSpotTeal": "LampTeal", "RimSpotViolet": "LampViolet"}.get(name, "Lamp")
+        can(eye - d * .04, d, lens, .27, .6)
+        back = eye - d * .5
+        lamps.bar("Truss", back, (back[0], roof, back[2]), .05)
+    # A panel's light is added to reflections as it is, so what glows is only
+    # a frame round it: a ray that found a lens there would count it twice.
+    for z in PANELS:
+        y = PANEL_HEIGHT
+        lamps.block("Black", (0, y + .16, z), (3.7, .06, .65))
+        for side in (-1, 1):
+            lamps.block("Lamp", (0, y + .06, z + side * .53), (3.58, .035, .04))
+            lamps.block("Lamp", (side * 3.58, y + .06, z), (.04, .035, .5))
+            lamps.block("Black", (0, y + .09, z + side * .61), (3.7, .09, .03))
+    Node("Lamps", parent, mesh=lamps)
+
+
 def build_arena(parent):
-    stands = Mesh()
-    crowd = [Mesh(), Mesh()]
-    shirts = ["CrowdRed", "CrowdBlue", "CrowdGreen", "CrowdYellow", "Teal", "Gold", "White", "Charcoal"]
+    stands, crowd, boards = Mesh(), Crowd(), LedBoards()
 
-    def seat(position, facing, group):
-        r = ry(facing)
-        mesh, shirt = crowd[group], RANDOM.choice(shirts)
-        skin = RANDOM.choice(["CrowdTan", "CrowdBrown", "SkinSteph"])
-        grow = RANDOM.uniform(.9, 1.12)
-        mesh.box(shirt, position + [0, .3 * grow, 0], (.21, .3 * grow, .14), r, .012)
-        mesh.box(skin, position + [0, .77 * grow, 0], (.13, .15, .13), r, .012)
-        mesh.box(RANDOM.choice(["HairSteph", "HairWemby", shirt]), position + [0, .77 * grow + .18, 0],
-                 (.135, .04, .135), r, .01)
+    def row(start, end, facing, near=False, gap=0):
+        """People from one point to another, but none within `gap` of the hoop's axis."""
+        start, end = np.array(start, float), np.array(end, float)
+        count = round(np.linalg.norm(end - start) / .64)
+        for i in range(count + 1):
+            at = start + (end - start) * (i + crowd.random.uniform(-.12, .12)) / count
+            if crowd.random.random() < .94 and abs(at[0]) >= gap:
+                crowd.person(at, facing, near)
 
-    n = 0
     for tier in range(4):
         y, out = .35 + tier * .5, tier * .85
         for side in (-1, 1):
             x = side * (9.5 + out)
             stands.box("Seat", (x, y / 2, -4), (.42, y / 2, 11.1), bevel=.02)
-            for i in range(26):
-                n += 1
-                if RANDOM.random() < .92:
-                    seat(np.array([x, y, -14.6 + i * .85]), -side * PI / 2, n % 2)
+            row((x, y, -14.75), (x, y, 6.75), -side * PI / 2, tier < 2)
         for z, facing in ((-15.8 - out, 0), (7.8 + out, PI)):
             stands.box("Seat", (0, y / 2, z), (9, y / 2, .42), bevel=.02)
-            for i in range(20):
-                n += 1
-                if RANDOM.random() < .92 and not (z < 0 and abs(i - 9.5) < 1):
-                    seat(np.array([-8.1 + i * .85, y, z]), facing, n % 2)
+            row((-8.65, y, z), (8.65, y, z), facing, tier < 2 and z < 0, .85 if z < 0 else 0)
+    # the balcony, behind its own boards
+    for i, y in enumerate((4.7, 5.2)):
+        for side in (-1, 1):
+            stands.block("Seat", (side * (12.45 + i * .3), y - .2, -4), (.65 - i * .3, .2, 15.7))
+            row((side * (12.2 + i * .6), y, -18.3), (side * (12.2 + i * .6), y, 10.2), -side * PI / 2)
+        for z, step, facing in ((-18.9, -1, 0), (10.95, 1, PI)):
+            stands.block("Seat", (0, y - .2, z + step * (.25 + i * .28)), (11.8, .2, .6 - i * .28))
+            row((-11.5, y, z + step * i * .55), (11.5, y, z + step * i * .55), facing, False,
+                4.7 if z < 0 else 0)
+    for facing, middle, length, balcony in (
+            (-PI / 2, (8.97, .33, -4), 22.2, (11.75, 4.68, -4)),
+            (PI / 2, (-8.97, .33, -4), 22.2, (-11.75, 4.68, -4)),
+            (0, (0, .33, -15.27), 17.9, (0, 4.68, -18.2)), (PI, (0, .33, 7.27), 17.9, (0, 4.68, 10.25))):
+        boards.board(stands, middle, facing, length)
+        boards.board(stands, balcony, facing, 28.4 if balcony[0] else 23.4, 2)
     Node("Stands", parent, mesh=stands)
-    nodes = [Node(f"Crowd{'AB'[i]}", parent, mesh=mesh) for i, mesh in enumerate(crowd)]
+
+    tower = Mesh()
+    tower.block("Seat", (0, 2.15, 0), (1.84, 2.15, 2.09))
+    for i in range(7):
+        for j in range(5):
+            shift = -.2 if i % 2 else .2
+            for s in (-1, 1):
+                for a, half in ((0, 1.86), (2, 2.11)):
+                    low = max(-half, -half + (j - .5) * .93 + shift)
+                    high = min(half, -half + (j + .5) * .93 + shift)
+                    centre, size = np.zeros(3), np.zeros(3)
+                    centre[a], centre[1], centre[2 - a] = (low + high) / 2, .31 + i * .61, s * (3.97 - half)
+                    size[a], size[1], size[2 - a] = (high - low) / 2 - .006, .3, .06
+                    tower.box("Wall", centre, size, bevel=.015)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            tower.block("LedTeal", (x * 1.92, 2.1, z * 2.17), (.035, 1.9, .035))
+    for i, (x, z) in enumerate(((-11.25, -17.55), (11.25, -17.55), (-11.25, 9.6), (11.25, 9.6))):
+        Node(f"Tower{i + 1}", parent, (x, 0, z), mesh=tower)
+    build_banners(parent)
+    build_rig(parent)
     walls = Mesh()
+    for x in (-13.2, 13.2):
+        for z in (-19.9, 11.9):
+            walls.box("Seat", (x, 5.5, z), (.45, 5.5, .45), bevel=.02)
     for i in range(12):
         for j in range(18):
             y = .45 + i * .9
@@ -1041,7 +1353,7 @@ def build_arena(parent):
                 walls.box("Wall", (x, y, -19.5 + j * 1.45 + (i % 2) * .5), (.2, .445, .72), bevel=.02)
     walls.box("Wall", (0, -.2, -4), (14, .1, 17))
     Node("Walls", parent, mesh=walls)
-    return nodes
+    return crowd.nodes(parent), boards.nodes(parent), crowd.cameras
 
 
 def build_ball(parent):
@@ -1121,11 +1433,293 @@ def build_confetti(parent):
     group, pieces = Node("Confetti", parent), []
     for i in range(70):
         mesh = Mesh()
-        colour = ["Teal", "Gold", "White", "Red", "CrowdBlue"][i % 5]
+        colour = ["Teal", "Gold", "White", "Red", "Blue"][i % 5]
         mesh.box(colour, (0, 0, 0), (.055, .012, .03), bevel=.003)
         mesh.stud(colour, (.025, .012, 0), .055, 6), mesh.stud(colour, (-.025, .012, 0), .055, 6)
         pieces.append(Node(f"Confetti{i + 1:02}", group, mesh=mesh))
     return pieces
+
+
+# --- Effects --------------------------------------------------------------------
+
+HIDDEN = 1e-4
+EFFECTS = random.Random(41)    # their own, so they never shift the rest
+
+
+class Actor:
+    """A node that plays short parts, and between them moves only unseen."""
+
+    def __init__(self, node):
+        self.node, self.free = node, 0.0
+        self.moves, self.turns = ([], []), ([], [])
+        self.sizes = ([0.0], [HIDDEN])
+
+    def play(self, times, path, sizes, turns=None):
+        """`sizes` are (time, scale) keys: 0 as the part starts and as it ends."""
+        start, end = min(times[0], sizes[0][0]), max(times[-1], sizes[-1][0])
+        assert start > self.free and sizes[0][1] == 0 == sizes[-1][1], self.node.name
+        self.free = end
+        self.moves[0].extend(times), self.moves[1].extend(path)
+        self.sizes[0].extend(t for t, _ in sizes), self.sizes[1].extend(max(HIDDEN, s) for _, s in sizes)
+        if turns is not None:
+            self.turns[0].extend(times), self.turns[1].extend(quat(r) for r in turns)
+
+    def channels(self):
+        node = self.node
+        node.t, node.s = np.array(self.moves[1][0]), np.ones(3) * HIDDEN
+        yield node, "translation", self.moves[0], self.moves[1], "LINEAR"
+        yield node, "scale", self.sizes[0], np.outer(self.sizes[1], np.ones(3)), "LINEAR"
+        if self.turns[0]:
+            q = np.array(self.turns[1])
+            q[1:] *= np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1))[:, None]
+            yield node, "rotation", self.turns[0], q, "LINEAR"
+
+
+def moments(start, end):
+    return np.linspace(start, end, max(2, math.ceil((end - start) * FPS) + 1))
+
+
+class Impacts:
+    """Bricks and dust knocked off the rim by a dunk, and off the floor where
+    Wemby comes down."""
+    RIM_BRICKS, CHIPS, RIM_PUFFS, PUFFS = 9, 7, 5, 9
+
+    def __init__(self, parent):
+        group = Node("Debris", parent)
+        self.bricks, self.puffs = [], []
+        for i in range(self.RIM_BRICKS + self.CHIPS):
+            mesh, colour = Mesh(), ["Red", "White", "Gold", "Teal"][i % 4]
+            long = i % 3 > 0
+            mesh.box(colour, (0, 0, 0), (.1 if long else .054, .036, .054), bevel=.006)
+            for x in (-.05, .05) if long else (0,):
+                mesh.stud(colour, (x, .036, 0), .1, 8)
+            self.bricks.append(Actor(Node(f"Debris{i + 1:02}", group, mesh=mesh)))
+        group = Node("Dust", parent)
+        for i in range(self.RIM_PUFFS + self.PUFFS):
+            mesh = Mesh()
+            for x, y, z, half in ((0, .075, 0, .075), (.085, .05, .02, .05), (-.075, .045, -.03, .045),
+                                  (.01, .04, .085, .04)):
+                mesh.box("Dust", (x, y, z), (half, half, half), ry(x * 9), .012)
+                mesh.stud("Dust", (x, y + half, z), half * 1.7, 8)
+            self.puffs.append(Actor(Node(f"Dust{i + 1:02}", group, mesh=mesh)))
+
+    @staticmethod
+    def throw(brick, start, end, position, velocity, size):
+        """Fly, bounce, slow down and shrink away."""
+        p, v = np.array(position, float), np.array(velocity, float)
+        axis, rate, angle = EFFECTS.uniform(0, 2 * PI), EFFECTS.uniform(7, 15), 0.0
+        times, path, turns = moments(start, end), [], []
+        steps = 8
+        dt = (times[1] - times[0]) / steps
+        for _ in times:
+            path.append(p.copy()), turns.append(ry(axis) @ rx(angle))
+            for _ in range(steps):
+                v[1] -= 9.81 * dt
+                p += v * dt
+                angle += rate * dt
+                if p[1] < .045 and v[1] < 0:
+                    p[1] = .045
+                    v *= (.6, -.42, .6)
+                    rate *= .55
+        brick.play(times, path, [(start, 0), (start + .05, size), (end - (end - start) * .3, size), (end, 0)],
+                   turns)
+
+    def dunk(self, t, strength, until, sides=(-1, 1), dust=(0, PI)):
+        """Bricks leave to the `sides`: the ball falls between them, and
+        Wemby hangs in front. The dust leaves between two angles, from the
+        right of the rim, round its front, to the left."""
+        for i, brick in enumerate(self.bricks[:self.RIM_BRICKS]):
+            side, a = sides[i % len(sides)], EFFECTS.uniform(-.1, .95)
+            out = np.array([side * math.cos(a), 0, math.sin(a)])
+            speed = EFFECTS.uniform(1.1, 2.9) * strength
+            self.throw(brick, t + i * .004, min(until, t + EFFECTS.uniform(.86, .97)),
+                       RIM + out * (RIM_RADIUS + .05), out * speed + [0, EFFECTS.uniform(-2.6, 1.0), 0],
+                       .8 + .35 * strength)
+        for i, puff in enumerate(self.puffs[:self.RIM_PUFFS]):
+            a = dust[0] + (i + EFFECTS.uniform(-.2, .2)) * (dust[1] - dust[0]) / (self.RIM_PUFFS - 1)
+            self.puff(puff, t, until, RIM - [0, .1, 0], a, RIM_RADIUS + .1, .55, -.5, strength)
+
+    @staticmethod
+    def puff(puff, t, until, centre, angle, start, reach, rise, strength):
+        """Swell, drift outwards from a ring and shrink away."""
+        out = np.array([math.cos(angle), 0, math.sin(angle)])
+        life, reach = EFFECTS.uniform(.55, .8), EFFECTS.uniform(.75, 1.25) * reach * strength
+        end = min(until, t + life)
+        times, turn = moments(t, end), EFFECTS.uniform(0, 2 * PI)
+        age = [(s - t) / life for s in times]
+        path = [centre + out * (start + reach * (1 - (1 - x) ** 3)) + [0, rise * x * x, 0] for x in age]
+        size = EFFECTS.uniform(.8, 1.25) * (.5 + .5 * strength)
+        sizes = [(s, size * smooth(x / .22) * (1 - smooth((x - .3) / .7))) for s, x in zip(times, age)]
+        sizes[-1] = (end, 0)
+        puff.play(times, path, sizes, [ry(turn + x * 1.5) for x in age])
+
+    def landing(self, t, feet, strength, until):
+        for i, brick in enumerate(self.bricks[self.RIM_BRICKS:][:round(self.CHIPS * strength)]):
+            a = (i + EFFECTS.uniform(-.3, .3)) * 2 * PI / self.CHIPS
+            out = np.array([math.cos(a), 0, math.sin(a)])
+            self.throw(brick, t + i * .004, min(until, t + EFFECTS.uniform(.7, .9)),
+                       feet + out * .38 + [0, .04, 0],
+                       (out * EFFECTS.uniform(1.0, 2.1) + [0, EFFECTS.uniform(2.0, 3.6), 0]) * strength,
+                       .7 + .3 * strength)
+        for i, puff in enumerate(self.puffs[self.RIM_PUFFS:]):
+            a = (i + EFFECTS.uniform(-.3, .3)) * 2 * PI / self.PUFFS
+            self.puff(puff, t, until, feet, a, .3, .8, .16, strength)
+
+    def actors(self):
+        return self.bricks + self.puffs
+
+
+class Trail:
+    """Two winding strands of glowing studs behind the ball. Each stud flies
+    the ball's own path a little later, so the tail bends with the arc and
+    drains into the net after it."""
+    STUDS, SPARKS = 36, 12
+    FIRST, SPACING = .045, .0145     # seconds behind the ball
+    CLEAR = .14                      # leaves Steph's hands, and his face, alone
+
+    def __init__(self, parent):
+        group = Node("BallTrail", parent)
+
+        def glowing(name, i, radius):
+            mesh, colour = Mesh(), ("TrailTeal", "TrailGold")[i % 2]
+            mesh.cylinder(colour, (0, 0, 0), radius, radius, 10, bottom=True)
+            mesh.stud(colour, (0, radius / 2, 0), radius * 2, 8)
+            return Actor(Node(f"{name}{i + 1:02}", group, mesh=mesh))
+
+        self.studs = [glowing("TrailStud", i, .1) for i in range(self.STUDS)]
+        self.sparks = [glowing("SwishSpark", i, .085) for i in range(self.SPARKS)]
+
+    def follow(self, release, swish, size, count):
+        for i, stud in enumerate(self.studs[:count]):
+            lag, left = self.FIRST + i * self.SPACING, 1 - i / count
+            start, end = release + self.CLEAR + lag, swish + lag
+            times, path = moments(start, end), []
+            for t in times:
+                a = (t - lag) * 11 + i * PI
+                wide = .025 + .05 * i / count
+                path.append(BALL_PATH(min(t - lag, swish - .001))
+                            + [wide * math.cos(a), wide * math.sin(a), 0])
+            full = size * (.2 + .8 * left)
+            stud.play(times, path, [(start, 0), (start + .1, full), (end - .05, full), (end, 0)])
+
+    def burst(self, t):
+        for i, spark in enumerate(self.sparks):
+            a = (i + EFFECTS.uniform(-.3, .3)) * 2 * PI / self.SPARKS
+            out = np.array([math.cos(a), 0, math.sin(a) * (1 if math.sin(a) > 0 else .3)])
+            v, life = out * EFFECTS.uniform(1.4, 2.6) + [0, EFFECTS.uniform(1.2, 3.6), 0], EFFECTS.uniform(.6, .9)
+            times = moments(t, t + life)
+            path = [RIM + out * RIM_RADIUS + v * (s - t) - np.array([0, 4.9, 0]) * (s - t) ** 2 for s in times]
+            spark.play(times, path, [(t, 0), (t + .05, 1.3), (t + life * .4, 1), (t + life, 0)])
+
+    def actors(self):
+        return self.studs + self.sparks
+
+
+class Flashes:
+    """Camera flashes in the crowd."""
+    CAMERAS = 8
+    AREA, RATE = 3.0, 3              # at most RATE a second within AREA metres
+    # start, end, how many, and the eye and the point that most of them are
+    # between: roughly the shot at that time (App/Shots.cpp)
+    WAVES = [(7.95, 9.3, 15,(3.8, 1.5, -8), (.2, 2.8, -10.5)),
+             (14.55, 15.7, 9, (-3.5, 2.3, -7.6), (0, 2.8, -10.5)),
+             (16.6, 17.35, 7, (-3, .5, -9.2), (0, 3, -11.2)),
+             (18.2, 18.95, 7, (-1.8, 5, -13.1), (0, 3.3, -11)),
+             (19.8, 20.55, 7, (-4, 2.4, -11.5), (0, 3.1, -11)),
+             (21.55, 22.8, 12, (3.8, 1.4, -13.6), (0, 2.5, -11.5)),
+             (52.9, 53.4, 5, (4.2, .95, -.2), (1, 2.4, -.9)),
+             (53.4, 54.1, 8, (2.6, 11.2, -5.8), (1, 9.4, -3.2)),
+             (54.1, 54.65, 4, (2.4, 11.3, -8.2), (.7, 10.7, -6.2)),
+             (54.65, 55.2, 5, (1, .95, 3.1), (1.2, 2, 1)),
+             (55.2, 55.65, 5, (2.2, 2.8, -12.3), (0, 3.7, -11.8)),
+             (55.65, 57.6, 34, (.5, 1.9, 6), (.4, 3, -1)),
+             (57.6, 61.4, 48, (1.3, 1.6, 4.1), (-.1, 3, -4.6))]
+    # How fast the clip runs through the winner, as in App/TimeWarp.cpp. A flash
+    # is as much shorter, so that it stays a flash in slow motion.
+    SPEEDS = [(52.85, 1), (53.1, .4), (53.4, .4), (54.6, .55), (55.1, .55), (55.4, .3), (55.8, .3), (56.2, 1)]
+
+    def __init__(self, parent, seats):
+        group = Node("CameraFlashes", parent)
+        mesh, a, b = Mesh(), .024, .32
+        mesh.block("Flash", (0, 0, 0), (.1, .1, .1), ry(PI / 4))
+        for half in ((b, a, a), (a, b, a), (a, a, b)):
+            mesh.block("Flash", (0, 0, 0), half)
+        self.cameras = [Actor(Node(f"CameraFlash{i + 1:02}", group, mesh=mesh)) for i in range(self.CAMERAS)]
+        self.seats, self.fired = seats, []
+
+    def crowded(self, t, seat):
+        near = sorted([t] + [s for s, at in self.fired if np.linalg.norm(at - seat) < 2 * self.AREA])
+        return any(b - a <= 1 for a, b in zip(near, near[self.RATE:]))
+
+    def wave(self, start, end, count, eye, toward):
+        eye = np.array(eye, float)
+        ahead = unit(np.array(toward, float) - eye)
+        seen = [s for s in self.seats if unit(s - eye) @ ahead > math.cos(.48)]
+        for i in range(count):
+            t = start + (end - start) * (i + EFFECTS.random()) / count
+            for _ in range(60):
+                seat = EFFECTS.choice(seen if i % 5 else self.seats)
+                if not self.crowded(t, seat):
+                    break
+            else:
+                continue
+            camera = min(self.cameras, key=lambda c: c.free)
+            self.fired.append((t, seat))
+            size = EFFECTS.uniform(.75, 1.2)
+            speed = float(np.interp(t, *zip(*self.SPEEDS)))
+            camera.play([t, t + .22 * speed], [seat, seat],
+                        [(t, 0), (t + .03 * speed, size), (t + .09 * speed, size * .75), (t + .22 * speed, 0)])
+
+    def actors(self):
+        return self.cameras
+
+
+def build_effects(parent, seats, jumps):
+    """The big moments: dunks, landings, threes and the winner."""
+    impacts, trail, flashes = Impacts(parent), Trail(parent), Flashes(parent, seats)
+
+    def scene_end(t):
+        # nothing outlives its scene
+        return min([j - CUT for j in jumps if j > t] + [END])
+
+    # The first dunk throws its red and gold towards the camera. Where the
+    # camera sees Wemby's face past the rim, that side stays clear.
+    staging = {0: {"sides": (1, -1)}, 3: {"dust": (0, .35 * PI)}, 5: {"sides": (-1,), "dust": (.7 * PI, PI)}}
+    dunks = 0
+    for t, sound, volume in sorted(CUES):
+        if sound == "dunk":
+            impacts.dunk(t, volume, scene_end(t), **staging.get(dunks, {}))
+            dunks += 1
+        elif sound == "land_big":
+            x, z = WEMBY.pos(t)
+            impacts.landing(t, np.array([x, 0, z]), volume, scene_end(t))
+    *others, winner = THREES
+    for i, (release, swish) in enumerate(others):
+        # the camera follows the first one, with little else in the picture
+        trail.follow(release, swish, *((.8, 32) if i == 0 else (.6, 22)))
+    trail.follow(*winner, 1.2, Trail.STUDS)
+    trail.burst(winner[1])
+    for wave in Flashes.WAVES:
+        flashes.wave(*wave)
+    return [*impacts.actors(), *trail.actors(), *flashes.actors()]
+
+
+# The renderer maps the shadows of four spots and one directional light, and
+# traces those of the first three lights here, so the brightest come first.
+SPOTS = [("HoopSpot", (-4.5, 10.5, -5), (0, 1, -10.5), [1, .95, .87], 560, (.35, .64), .22),
+         ("HalfCourtSpot", (4.5, 10.5, 2.5), (0, .5, -3), [1, .95, .87], 560, (.35, .64), .22),
+         ("RimSpotTeal", (-8.8, 7.5, -14), (0, 1.6, -6.5), [.15, .75, 1], 230, (.3, .55), .15),
+         ("RimSpotViolet", (8.8, 7.5, 1.5), (0, 1.6, -8), [.75, .3, 1], 230, (.3, .55), .15)]
+# Light for the players' shadowed sides, without shadows of its own and with a
+# range that ends short of the stand across the court. The haze shows the first
+# two, so those are among the trusses' lamps.
+FILLS = [("FillLeft", (-10.7, 9.6, -3), (0, 2.4, -5), 200),
+         ("FillRight", (10.7, 9.6, -3), (0, 2.4, -5), 200),
+         ("FillHalfCourt", (0, 9.6, 8), (0, 2.4, -3), 110),
+         ("FillBaseline", (0, 9.6, -17.6), (0, 2.4, -6), 90)]
+FILL_COLOUR, FILL_RANGE, FILL_CONE = [1, .93, .86], 19, (.3, .7)
+PANELS = (-11, -6, -1)
+PANEL_HEIGHT = 12.5            # the highest shot peaks at 12.3, and flies clear
 
 
 def build_lights(parent):
@@ -1134,14 +1728,22 @@ def build_lights(parent):
         x = unit(np.cross([0, 1, 0], z))
         return np.stack([x, np.cross(z, x), z], 1)
 
-    key = Node("KeyLight", parent, (5, 12, 4), aim((5, 12, 4), (0, 0, -6)))
-    key.light = {"type": "directional", "color": [1, .95, .87], "intensity": 2.6}
-    for name, eye, target, colour, power in (
-            ("HoopSpot", (-4.5, 9.5, -6.5), (0, 1.5, -11), [1, .97, .92], 330),
-            ("HalfCourtSpot", (4.5, 9.5, 4.5), (0, .5, -1), [.86, .93, 1], 330)):
-        node = Node(name, parent, eye, aim(eye, target))
+    for name, eye, target, colour, power, cone, radius in SPOTS:
+        node = Node(name, parent, eye, aim(eye, target), extras={"shadowRadius": radius})
         node.light = {"type": "spot", "color": colour, "intensity": power, "range": 30,
-                      "spot": {"innerConeAngle": .5, "outerConeAngle": .85}}
+                      "spot": {"innerConeAngle": cone[0], "outerConeAngle": cone[1]}}
+    for name, eye, target, power in FILLS:
+        node = Node(name, parent, eye, aim(eye, target), extras={"castsShadows": False})
+        node.light = {"type": "spot", "color": FILL_COLOUR, "intensity": power, "range": FILL_RANGE,
+                      "spot": {"innerConeAngle": FILL_CONE[0], "outerConeAngle": FILL_CONE[1]}}
+    key = Node("KeyLight", parent, (5, 12, 4), aim((5, 12, 4), (0, 0, -6)))
+    key.light = {"type": "directional", "color": [.7, .8, 1], "intensity": .2}
+    # Panels over the court, for long highlights in the varnish. glTF has no
+    # area lights: the renderer reads these extras. They cast no shadows.
+    for i, z in enumerate(PANELS):
+        eye = (0, PANEL_HEIGHT, z)
+        Node(f"CourtPanel{i + 1}", parent, eye, rx(-PI / 2), extras={"eacpRectLight": {
+            "width": 7, "height": .9, "color": [1, .97, .92], "intensity": 10}})
 
 
 # --- Sampling -------------------------------------------------------------------
@@ -1173,7 +1775,7 @@ def main(output):
     build_court(court)
     net = build_hoop(court)
     digits = build_scoreboard(court)
-    crowd = build_arena(court)
+    crowd, chase, seats = build_arena(court)
     for player in (STEPH, WEMBY):
         player.prepare(END)
         player.build(root)
@@ -1185,6 +1787,7 @@ def main(output):
 
     jumps = sorted({t for player in (STEPH, WEMBY) for track in player.tracks.values()
                     for t, _, ease in track.keys if ease == "cut" and t >= 0})
+    effects = build_effects(root, seats, jumps)
     times = np.arange(0, round(END * FPS) + 1) / FPS
     times = np.unique(np.round(np.concatenate([times, jumps, [j - CUT for j in jumps if j > 0]]), 5))
     moves, shows, sizes = {}, {}, {}
@@ -1214,9 +1817,12 @@ def main(output):
         out[mini] = (np.array([flat[0], flat[1] + arc, mini_z]), rz(-t * 6))
         stretch = sum(math.exp(-(t - k) * 6) * math.sin((t - k) * 16) for k in SWISH if 0 <= t - k < 1.5)
         sizes.setdefault(net, []).append((1 - .18 * stretch, 1 + .38 * stretch, 1 - .18 * stretch))
+        level = max([smooth((t - a) / .3) * smooth((b - t) / .3) for a, b in CHEERS] + [0])
         for i, group in enumerate(crowd):
-            level = max([smooth((t - a) / .3) * smooth((b - t) / .3) for a, b in CHEERS] + [0])
-            out[group] = (np.array([0, .26 * level * abs(math.sin(t * 7.5 + i * 1.6)), 0]), None)
+            for node, height in zip(group, Crowd.heights(i, t, level)):
+                out[node] = (np.array([0, height, 0]), None)
+        for i, chevrons in enumerate(chase):
+            show[chevrons] = int(t / (.2 if level else .6) + 1e-6) % 2 == i
         now = [row for row in SCORES if row[0] <= t + 1e-9][-1]
         for (column, value), node in digits.items():
             show[node] = now[column] == value
@@ -1227,7 +1833,6 @@ def main(output):
             shows.setdefault(node, []).append(value)
 
     channels = []
-    hidden = 1e-4
     for node, (positions, rotations) in moves.items():
         if positions[0] is not None:
             node.t = positions[0]
@@ -1242,11 +1847,11 @@ def main(output):
             if np.ptp(q, axis=0).max() > 1e-6:
                 channels.append((node, "rotation", times, q, "LINEAR"))
     for node, values in sizes.items():
-        values = np.maximum(hidden, np.array([np.ones(3) * v for v in values]))
+        values = np.maximum(HIDDEN, np.array([np.ones(3) * v for v in values]))
         node.s = values[0]
         channels.append((node, "scale", times, values, "LINEAR"))
     for node, values in shows.items():
-        scale = [np.maximum(hidden, np.ones(3) * np.array(v, float)) for v in values]
+        scale = [np.maximum(HIDDEN, np.ones(3) * np.array(v, float)) for v in values]
         keep = [0] + [i for i in range(1, len(scale)) if not np.array_equal(scale[i], scale[i - 1])]
         node.s = scale[0]
         channels.append((node, "scale", times[keep], np.array(scale)[keep], "STEP"))
@@ -1265,10 +1870,12 @@ def main(output):
             turn.append(quat(ry(still * b) @ (rx(still * c) if on else np.eye(3))))
         turn = np.array(turn)
         turn[1:] *= np.cumprod(np.where((turn[1:] * turn[:-1]).sum(1) < 0, -1, 1))[:, None]
-        piece.t, piece.s = np.array(path[0]), np.ones(3) * hidden
+        piece.t, piece.s = np.array(path[0]), np.ones(3) * HIDDEN
         channels.append((piece, "translation", party, path, "LINEAR"))
         channels.append((piece, "rotation", party, turn, "LINEAR"))
-        channels.append((piece, "scale", [0, 56.6], np.ones((2, 3)) * [[hidden], [1]], "STEP"))
+        channels.append((piece, "scale", [0, 56.6], np.ones((2, 3)) * [[HIDDEN], [1]], "STEP"))
+    for actor in effects:
+        channels.extend(actor.channels())
 
     story = {
         "clip": "Story", "seconds": END,
@@ -1277,7 +1884,7 @@ def main(output):
         "score": [{"time": round(t, 3), "steph": a, "wemby": b} for t, a, b in SCORES],
         "cues": [{"time": round(float(t), 3), "sound": n, "volume": round(float(v), 3)}
                  for t, n, v in sorted(CUES)]}
-    writer = GlbWriter(MATERIALS)
+    writer = GlbWriter(MATERIALS, FINISHES)
     counts = writer.write(output / "BrickOneOnOne.glb", root, [("Story", channels)],
                           {"story": story}, "build_scene.py")
     (output / "BrickOneOnOne.story.json").write_text(json.dumps(story, indent=1) + "\n")
