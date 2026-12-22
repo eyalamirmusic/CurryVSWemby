@@ -1,0 +1,935 @@
+{
+ "clip": "Story",
+ "seconds": 62.0,
+ "beats": [
+  {
+   "name": "FaceOff",
+   "start": 0,
+   "end": 4.5
+  },
+  {
+   "name": "BlockAndDunk1",
+   "start": 4.5,
+   "end": 10
+  },
+  {
+   "name": "StealAndDunk2",
+   "start": 10,
+   "end": 15.8
+  },
+  {
+   "name": "DunkMontage",
+   "start": 15.8,
+   "end": 20.6
+  },
+  {
+   "name": "DunkOnHead",
+   "start": 20.6,
+   "end": 23.0
+  },
+  {
+   "name": "SeeingStars",
+   "start": 23.0,
+   "end": 27.5
+  },
+  {
+   "name": "ThoughtBalloon",
+   "start": 27.5,
+   "end": 33.0
+  },
+  {
+   "name": "HalfCourt3",
+   "start": 33.0,
+   "end": 40.0
+  },
+  {
+   "name": "HalfCourt6",
+   "start": 40.0,
+   "end": 44.5
+  },
+  {
+   "name": "HalfCourt9",
+   "start": 44.5,
+   "end": 47.2
+  },
+  {
+   "name": "HalfCourt12",
+   "start": 47.2,
+   "end": 49.9
+  },
+  {
+   "name": "MatchPoint",
+   "start": 49.9,
+   "end": 56.6
+  },
+  {
+   "name": "Celebration",
+   "start": 56.6,
+   "end": 62.0
+  }
+ ],
+ "score": [
+  {
+   "time": 0.0,
+   "steph": 0,
+   "wemby": 0
+  },
+  {
+   "time": 8.1,
+   "steph": 0,
+   "wemby": 2
+  },
+  {
+   "time": 14.7,
+   "steph": 0,
+   "wemby": 4
+  },
+  {
+   "time": 16.75,
+   "steph": 0,
+   "wemby": 6
+  },
+  {
+   "time": 18.35,
+   "steph": 0,
+   "wemby": 8
+  },
+  {
+   "time": 19.95,
+   "steph": 0,
+   "wemby": 10
+  },
+  {
+   "time": 21.7,
+   "steph": 0,
+   "wemby": 12
+  },
+  {
+   "time": 37.85,
+   "steph": 3,
+   "wemby": 12
+  },
+  {
+   "time": 43.8,
+   "steph": 6,
+   "wemby": 12
+  },
+  {
+   "time": 46.85,
+   "steph": 9,
+   "wemby": 12
+  },
+  {
+   "time": 49.55,
+   "steph": 12,
+   "wemby": 12
+  },
+  {
+   "time": 55.75,
+   "steph": 15,
+   "wemby": 12
+  }
+ ],
+ "cues": [
+  {
+   "time": 0.0,
+   "sound": "crowd_cheer1",
+   "volume": 0.5
+  },
+  {
+   "time": 0.25,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 0.75,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 1.25,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 1.75,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 2.25,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 2.75,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 3.25,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 3.75,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 4.25,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 4.258,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 4.425,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 4.99,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 5.33,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 5.6,
+   "sound": "block",
+   "volume": 1.0
+  },
+  {
+   "time": 5.692,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 5.75,
+   "sound": "crowd_ooh",
+   "volume": 0.8
+  },
+  {
+   "time": 7.133,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 7.175,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 7.325,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 7.483,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 7.617,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 7.683,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 7.758,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 7.917,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 8.04,
+   "sound": "dunk",
+   "volume": 0.9
+  },
+  {
+   "time": 8.142,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 8.25,
+   "sound": "crowd_cheer1",
+   "volume": 0.45
+  },
+  {
+   "time": 8.417,
+   "sound": "land_big",
+   "volume": 0.9
+  },
+  {
+   "time": 8.6,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 9.902,
+   "sound": "dribble2",
+   "volume": 0.71
+  },
+  {
+   "time": 10.158,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.2,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 10.258,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.358,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.45,
+   "sound": "squeak2",
+   "volume": 0.7
+  },
+  {
+   "time": 10.592,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.6,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 10.708,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.808,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 10.942,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 11.0,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 11.0,
+   "sound": "squeak1",
+   "volume": 0.6
+  },
+  {
+   "time": 11.175,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 11.283,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 11.4,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 11.417,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 11.5,
+   "sound": "squeak2",
+   "volume": 0.7
+  },
+  {
+   "time": 11.717,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 11.8,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 12.0,
+   "sound": "squeak1",
+   "volume": 0.7
+  },
+  {
+   "time": 12.62,
+   "sound": "catch",
+   "volume": 1.0
+  },
+  {
+   "time": 12.9,
+   "sound": "crowd_gasp",
+   "volume": 0.8
+  },
+  {
+   "time": 14.64,
+   "sound": "dunk",
+   "volume": 0.55
+  },
+  {
+   "time": 14.85,
+   "sound": "crowd_aww",
+   "volume": 0.8
+  },
+  {
+   "time": 15.017,
+   "sound": "land_big",
+   "volume": 0.72
+  },
+  {
+   "time": 15.2,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 16.15,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 16.69,
+   "sound": "dunk",
+   "volume": 0.9
+  },
+  {
+   "time": 16.8,
+   "sound": "crowd_ooh",
+   "volume": 0.55
+  },
+  {
+   "time": 17.067,
+   "sound": "land_big",
+   "volume": 1.0
+  },
+  {
+   "time": 17.25,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 17.45,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 17.817,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 18.29,
+   "sound": "dunk",
+   "volume": 0.9
+  },
+  {
+   "time": 18.4,
+   "sound": "crowd_ooh",
+   "volume": 0.65
+  },
+  {
+   "time": 18.675,
+   "sound": "land_big",
+   "volume": 1.0
+  },
+  {
+   "time": 18.85,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 19.117,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 19.483,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 19.89,
+   "sound": "dunk",
+   "volume": 0.9
+  },
+  {
+   "time": 20.0,
+   "sound": "crowd_aww",
+   "volume": 0.7
+  },
+  {
+   "time": 20.275,
+   "sound": "land_big",
+   "volume": 1.0
+  },
+  {
+   "time": 20.45,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 20.883,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 21.64,
+   "sound": "dunk",
+   "volume": 0.9
+  },
+  {
+   "time": 21.98,
+   "sound": "bonk",
+   "volume": 1.0
+  },
+  {
+   "time": 22.025,
+   "sound": "land_big",
+   "volume": 1.0
+  },
+  {
+   "time": 22.45,
+   "sound": "crowd_gasp",
+   "volume": 1.0
+  },
+  {
+   "time": 23.0,
+   "sound": "stars",
+   "volume": 0.75
+  },
+  {
+   "time": 25.2,
+   "sound": "crowd_aww",
+   "volume": 0.5
+  },
+  {
+   "time": 28.4,
+   "sound": "puff1",
+   "volume": 0.8
+  },
+  {
+   "time": 28.7,
+   "sound": "puff2",
+   "volume": 0.8
+  },
+  {
+   "time": 29.0,
+   "sound": "balloon",
+   "volume": 0.8
+  },
+  {
+   "time": 30.45,
+   "sound": "swish",
+   "volume": 0.22
+  },
+  {
+   "time": 30.7,
+   "sound": "idea",
+   "volume": 0.8
+  },
+  {
+   "time": 31.8,
+   "sound": "swish",
+   "volume": 0.22
+  },
+  {
+   "time": 32.3,
+   "sound": "pop",
+   "volume": 0.8
+  },
+  {
+   "time": 33.25,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 33.75,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 34.25,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 34.75,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 35.34,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 35.68,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 36.042,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 37.8,
+   "sound": "swish",
+   "volume": 1.0
+  },
+  {
+   "time": 38.0,
+   "sound": "crowd_gasp",
+   "volume": 0.7
+  },
+  {
+   "time": 38.3,
+   "sound": "crowd_cheer1",
+   "volume": 0.8
+  },
+  {
+   "time": 38.461,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 39.693,
+   "sound": "dribble2",
+   "volume": 0.671
+  },
+  {
+   "time": 40.117,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 40.225,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 40.558,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 40.675,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 41.0,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 41.09,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 41.43,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 41.792,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 42.0,
+   "sound": "land_big",
+   "volume": 0.95
+  },
+  {
+   "time": 43.75,
+   "sound": "swish",
+   "volume": 1.0
+  },
+  {
+   "time": 43.85,
+   "sound": "crowd_cheer1",
+   "volume": 1.0
+  },
+  {
+   "time": 44.411,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 44.69,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 45.03,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 45.392,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 46.05,
+   "sound": "land_big",
+   "volume": 0.9
+  },
+  {
+   "time": 46.8,
+   "sound": "swish",
+   "volume": 1.0
+  },
+  {
+   "time": 46.95,
+   "sound": "crowd_cheer2",
+   "volume": 0.8
+  },
+  {
+   "time": 47.39,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 47.73,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 48.092,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 49.5,
+   "sound": "swish",
+   "volume": 1.0
+  },
+  {
+   "time": 49.65,
+   "sound": "crowd_cheer2",
+   "volume": 1.0
+  },
+  {
+   "time": 50.108,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 50.525,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 50.833,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 50.9,
+   "sound": "squeak1",
+   "volume": 0.8
+  },
+  {
+   "time": 50.942,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 51.017,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 51.283,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 51.35,
+   "sound": "squeak2",
+   "volume": 0.9
+  },
+  {
+   "time": 51.358,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 51.4,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 51.558,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 51.775,
+   "sound": "dribble2",
+   "volume": 0.9
+  },
+  {
+   "time": 52.175,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 52.192,
+   "sound": "dribble3",
+   "volume": 0.9
+  },
+  {
+   "time": 52.2,
+   "sound": "squeak1",
+   "volume": 1.0
+  },
+  {
+   "time": 52.275,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 52.375,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 52.64,
+   "sound": "squeak2",
+   "volume": 0.8
+  },
+  {
+   "time": 52.98,
+   "sound": "release",
+   "volume": 0.5
+  },
+  {
+   "time": 53.0,
+   "sound": "crowd_ooh",
+   "volume": 0.6
+  },
+  {
+   "time": 53.342,
+   "sound": "step_small",
+   "volume": 1.0
+  },
+  {
+   "time": 53.45,
+   "sound": "land_big",
+   "volume": 0.75
+  },
+  {
+   "time": 53.992,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 54.083,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 54.308,
+   "sound": "step_big",
+   "volume": 0.55
+  },
+  {
+   "time": 54.575,
+   "sound": "step_small",
+   "volume": 0.5
+  },
+  {
+   "time": 55.7,
+   "sound": "swish",
+   "volume": 1.0
+  },
+  {
+   "time": 55.78,
+   "sound": "buzzer",
+   "volume": 0.7
+  },
+  {
+   "time": 55.8,
+   "sound": "crowd_roar",
+   "volume": 1.0
+  },
+  {
+   "time": 56.361,
+   "sound": "dribble1",
+   "volume": 0.9
+  },
+  {
+   "time": 57.3,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 58.1,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 58.6,
+   "sound": "crowd_cheer2",
+   "volume": 0.7
+  },
+  {
+   "time": 58.9,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 59.7,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 60.5,
+   "sound": "step_small",
+   "volume": 0.92
+  },
+  {
+   "time": 61.3,
+   "sound": "step_small",
+   "volume": 0.92
+  }
+ ]
+}
