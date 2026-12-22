@@ -4,6 +4,7 @@
 #include "FilmLook.h"
 #include "FrameMeter.h"
 #include "LookGovernor.h"
+#include "PipelineWarmUp.h"
 #include "SettingsOverlay.h"
 #include "SoundBoard.h"
 #include "Story.h"
@@ -16,6 +17,7 @@
 #include <eacp/GPU/GPU.h>
 #include <eacp/Graphics/Graphics.h>
 
+#include <memory>
 #include <string>
 
 namespace CurryVSWemby
@@ -69,6 +71,15 @@ protected:
     // scale is of the picture's own size.
     std::string describeDrawnSize() const;
 
+    // Draws a moment, in clip time, as the view would in the look it has now,
+    // with nothing culled and the shutter open, and changes nothing here.
+    void drawForWarmUp(Renderer& warmUpRenderer,
+                       GPU::Frame& frame,
+                       float moment) const;
+
+    // One in each beat, which between them show everything the story has.
+    EACPModels::Vector<float> warmUpMoments() const;
+
 private:
     static constexpr auto orbitShot = -1;
 
@@ -94,6 +105,9 @@ private:
 // camera and an orbit camera (a drag also takes over), M mutes, = and - change
 // the exposure. The look gets lighter where the device cannot keep up, or is
 // chosen in the settings.
+//
+// Where eacp builds pipelines in the background (the web), nothing plays and
+// nothing but the settings is on screen until those of the look are there.
 struct PlayerView final : SceneView
 {
     PlayerView();
@@ -125,6 +139,11 @@ private:
     void keepUp();
     void showSettings();
 
+    // Until start(), PageHead.html's loading screen covers the view.
+    void warmUpPipelines(GPU::Frame& frame);
+    void start();
+    void reportLatePipelines();
+
     LookGovernor governor {lightestLook(quality)};
     FrameMeter meter;
     bool settingsAreStale = false;
@@ -134,6 +153,13 @@ private:
     MakeASound::MSampler::Player audio {soundBoardMixerOptions()};
     SoundBoard sounds {audio.getMixer(), bundledSound};
     std::string shownTitle;
+
+    bool started = false;
+    std::unique_ptr<PipelineWarmUp> warmUp;
+    int shownPercent = -1;
+    int knownPipelines = 0;
+    Time::Instant created = Time::Instant::now();
+
     SettingsOverlay settings {*this, reflectionsAreAvailable(quality)};
 };
 } // namespace CurryVSWemby

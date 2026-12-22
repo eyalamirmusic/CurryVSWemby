@@ -1,7 +1,8 @@
 <!-- Added by App/CMakeLists.txt to the head of eacp's page for the app: the
      picture fills the window, with eacp's header, status line and output pane
      hidden. The program's output goes to the browser console, and what a
-     visitor has to know, such as a browser without WebGPU, to #notice. -->
+     visitor has to know, such as a browser without WebGPU, to #notice. That
+     is the loading screen too, until the program says that it is ready. -->
 <style>
   html, body { background: #0c0a09; }
   header, #status, #output { display: none !important; }
@@ -11,14 +12,16 @@
     inset: 0;
     z-index: 1;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 16px;
     padding: 24px;
     overflow: auto;
+    background: #0c0a09;
     color: #e7e5e4;
     font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
     text-align: center;
-    pointer-events: none;
   }
   #notice span { max-width: 34em; }
   #notice.failed span {
@@ -26,7 +29,53 @@
     border-radius: 12px;
     background: #1c1917;
   }
-  body.claimed #notice:not(.failed) { display: none; }
+  #notice.failed :not(span) { display: none; }
+  #bar {
+    width: min(280px, 70vw);
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #292524;
+  }
+  #bar div {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: #e7e5e4;
+    transition: width .15s linear;
+  }
+  #phase { min-height: 1.5em; color: #a8a29e; font-size: 14px; }
+
+  /* It has no aria-valuenow while there is nothing to measure. The slide is a
+     transform, which goes on while the program starts and holds the page up. */
+  #bar:not([aria-valuenow])::before {
+    content: '';
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: inherit;
+    background: #e7e5e4;
+    animation: slide 1.4s infinite linear;
+  }
+  @keyframes slide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(286%); }
+  }
+
+  /* The bar is seen full before it goes. */
+  body.ready #notice { pointer-events: none; }
+  body.ready #notice:not(.failed) {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .35s .15s, visibility 0s .5s;
+  }
+  body.ready #notice.failed { background: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #bar div { transition: none; }
+    #bar:not([aria-valuenow])::before { width: 100%; opacity: .3; animation: none; }
+    body.ready #notice:not(.failed) { transition: none; }
+  }
 </style>
 <script>
 document.addEventListener('DOMContentLoaded', () =>
@@ -35,12 +84,34 @@ document.addEventListener('DOMContentLoaded', () =>
     const output = document.getElementById('output');
     const notice = document.createElement('div');
     const message = document.createElement('span');
+    const bar = document.createElement('div');
+    const filled = document.createElement('div');
+    const phase = document.createElement('div');
 
     notice.id = 'notice';
     notice.setAttribute('role', 'status');
     message.textContent = 'Loading Curry VS Wemby';
-    notice.append(message);
+    bar.id = 'bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Loading');
+    bar.setAttribute('aria-valuemin', 0);
+    bar.setAttribute('aria-valuemax', 100);
+    bar.append(filled);
+    phase.id = 'phase';
+    notice.append(message, bar, phase);
     document.body.append(notice);
+
+    // A click while it loads does what one on the picture would: it turns the
+    // sound on, as any click does, and gives the picture the keyboard.
+    let wasClicked = false;
+    notice.addEventListener('click', () => wasClicked = true);
+
+    const showProgress = percent =>
+    {
+        phase.textContent = 'Preparing shaders';
+        bar.setAttribute('aria-valuenow', percent);
+        filled.style.width = `${percent}%`;
+    };
 
     // The first failure is the one that explains the rest.
     const fail = text =>
@@ -57,16 +128,29 @@ document.addEventListener('DOMContentLoaded', () =>
         + 'Try an up-to-date Chrome, Edge or Safari, with graphics acceleration '
         + 'turned on.');
 
-    const started = () => document.body.classList.contains('claimed');
+    const started = () => document.body.classList.contains('ready');
 
+    // PlayerView prints how far its shaders are, and when it starts to play.
     const readLine = line =>
     {
         const text = line.textContent.trimEnd();
         const isError = line.className === 'err';
+        const progress = /^CurryVSWemby: preparing shaders, (\d+)%/.exec(text);
+
+        if (progress)
+            return showProgress(Number(progress[1]));
 
         (isError ? console.error : console.log)(text);
 
-        if (/^WebGPU: no device/.test(text))
+        if (/^CurryVSWemby: ready/.test(text))
+        {
+            showProgress(100);
+            document.body.classList.add('ready');
+
+            if (wasClicked)
+                document.getElementById('canvas').focus({preventScroll: true});
+        }
+        else if (/^WebGPU: no device/.test(text))
             needsWebGPU();
         else if (/^WebGPU: the device was lost/.test(text))
             fail('The browser lost its connection to the graphics card. '

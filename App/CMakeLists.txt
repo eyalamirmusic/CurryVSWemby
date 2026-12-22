@@ -17,7 +17,9 @@ eacp_add_app(CurryVSWemby
         LookGovernor.cpp
         Main.cpp
         Offline.cpp
+        PipelineWarmUp.cpp
         SceneView.cpp
+        WarmUpProgress.cpp
         BUNDLE_ID com.eyalamir.curryvswemby
         DISPLAY_NAME "Curry VS Wemby"
         DESCRIPTION "A brick-built one-on-one, won from half court."

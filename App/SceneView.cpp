@@ -20,6 +20,9 @@ constexpr auto longestFrameGap = 0.25f;
 // A frame later than this is a stall, not playback: the story waits for it.
 constexpr auto longestStep = 0.1f;
 
+// The time between two frames of a display.
+constexpr auto usualStep = 1.f / 60.f;
+
 // Going back within this long of a beat's start goes to the beat before it.
 constexpr auto beatGrace = 0.6f;
 
@@ -43,6 +46,11 @@ EACPModels::Bounds arena()
     room.include(Vec3 {-12.8f, 0.15f, -16.f});
     room.include(Vec3 {12.8f, 14.f, 11.5f});
     return room;
+}
+
+EnvironmentLighting arenaLight()
+{
+    return EnvironmentLighting::fromHdr(EACPModels::makeNeutralEnvironment());
 }
 
 EACPModels::Model sceneOrPlaceholder()
@@ -77,8 +85,7 @@ SceneView::SceneView(EACPModels::Model model)
     navigation.sensitivity = orbitSensitivity;
     navigation.room = arena();
 
-    renderer.setEnvironment(
-        EnvironmentLighting::fromHdr(EACPModels::makeNeutralEnvironment()));
+    renderer.setEnvironment(arenaLight());
 
     ballNode = EACPModels::findNode(model, "Ball");
 
@@ -202,6 +209,47 @@ std::string SceneView::describeDrawnSize() const
                            static_cast<int>(std::lround(drawnScale * 100.f)));
 }
 
+void SceneView::drawForWarmUp(Renderer& warmUpRenderer,
+                              GPU::Frame& frame,
+                              float moment) const
+{
+    const auto& model = scene.getModel();
+    auto player = scene.getPlayer();
+    player.setTime(moment);
+    auto pose = PoseDeformation {
+        model, scene.hasAnimations() ? player.evaluate(model) : restPose(model)};
+    auto ball = pose.getEvaluatedPose().worldMatrixOf(ballNode);
+    auto camera = director.cameraAt(moment, transformPoint(ball, Vec3 {}));
+
+    auto size = frame.pixelSize();
+    auto height = static_cast<int>(size.y);
+    auto look = options;
+    look.frustumCulling = false;
+    look.shadows.cullCasters = false;
+    openShutter(look.motionBlur, shutter, usualStep, height);
+    fitLookToPicture(
+        look, quality, lookChoices, stepsDown, static_cast<int>(size.x), height);
+    warmUpRenderer.render(
+        frame, scene.getGpuModel(), camera, look, pose.deformation());
+}
+
+EACPModels::Vector<float> SceneView::warmUpMoments() const
+{
+    auto moments = EACPModels::Vector<float> {};
+
+    for (int i = 0; i < story.beats.size(); ++i)
+    {
+        auto isLast = i + 1 == story.beats.size();
+        auto end = isLast ? story.duration : story.beats[i + 1].start;
+        moments.add((story.beats[i].start + end) * 0.5f);
+    }
+
+    if (moments.empty())
+        moments.add(0.f);
+
+    return moments;
+}
+
 PlayerView::PlayerView()
     : SceneView(sceneOrPlaceholder())
     , clock(story.duration)
@@ -217,8 +265,12 @@ PlayerView::PlayerView()
         Console::print(Strings::format("CurryVSWemby: playing without sound: {}",
                                        MakeASound::getErrorMessage(error)));
 
-    sounds.startCrowd();
-    setContinuous(scene.hasAnimations());
+    if (GPU::AsyncPipelines::isSupported())
+        warmUp = std::make_unique<PipelineWarmUp>(warmUpMoments(), arenaLight());
+    else
+        start();
+
+    setContinuous(warmUp != nullptr || scene.hasAnimations());
     updateTitle();
 
     settings.onChoose = [this](const LookChoices& choices)
@@ -252,6 +304,13 @@ void PlayerView::update(Threads::FrameTime frameTime)
     if (std::exchange(settingsAreStale, false))
         showSettings();
 
+    if (warmUp != nullptr)
+        return;
+
+    // The opening has been drawn by now, and stays for this frame.
+    if (!started)
+        return start();
+
     if (!scene.hasAnimations() || !scene.getPlayer().isPlaying())
         return;
 
@@ -264,8 +323,70 @@ void PlayerView::update(Threads::FrameTime frameTime)
 
 void PlayerView::render(GPU::Frame& frame)
 {
-    keepUp();
+    if (warmUp != nullptr)
+        warmUpPipelines(frame);
+
+    if (warmUp != nullptr)
+        return;
+
+    if (started)
+        keepUp();
+
     SceneView::render(frame);
+    reportLatePipelines();
+}
+
+void PlayerView::warmUpPipelines(GPU::Frame& frame)
+{
+    warmUp->step(frame,
+                 [this](Renderer& warmUpRenderer, GPU::Frame& target, float moment)
+                 { drawForWarmUp(warmUpRenderer, target, moment); });
+
+    const auto& progress = warmUp->getProgress();
+    auto percent = static_cast<int>(progress.share() * 100.f);
+
+    if (std::exchange(shownPercent, percent) != percent)
+        Console::print(
+            Strings::format("CurryVSWemby: preparing shaders, {}%", percent));
+
+    if (progress.state() == WarmUpProgress::State::Warming)
+        return;
+
+    auto stats = GPU::AsyncPipelines::stats(GPU::Device::shared());
+    knownPipelines = stats.requested;
+
+    if (stats.ready < stats.requested)
+        Console::print(Strings::format("CurryVSWemby: starting without all shaders: "
+                                       "{} never came, {} failed",
+                                       stats.pending(),
+                                       stats.failed));
+
+    warmUp = nullptr;
+}
+
+void PlayerView::start()
+{
+    started = true;
+    lastFrame = Time::Instant::now();
+    sounds.startCrowd();
+
+    // What the loading screen waits for.
+    if (GPU::AsyncPipelines::isSupported())
+        Console::print(
+            Strings::format("CurryVSWemby: ready, {} pipelines in {:.1f} s",
+                            knownPipelines,
+                            (lastFrame - created).seconds()));
+}
+
+// Each is a hitch that the warm-up should have taken.
+void PlayerView::reportLatePipelines()
+{
+    auto requested = GPU::AsyncPipelines::stats(GPU::Device::shared()).requested;
+    auto late = requested - std::exchange(knownPipelines, requested);
+
+    if (late > 0)
+        Console::print(Strings::format(
+            "CurryVSWemby: {} more pipelines at {:.1f} s", late, time()));
 }
 
 void PlayerView::resized()
@@ -400,6 +521,9 @@ void PlayerView::mouseMagnify(const Graphics::MouseEvent& event)
 void PlayerView::keyDown(const Graphics::KeyEvent& event)
 {
     using namespace Graphics::KeyCode;
+
+    if (!started)
+        return passKeyOn();
 
     if (event.keyCode == Space && scene.hasAnimations())
         togglePause();

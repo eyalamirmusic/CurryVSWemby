@@ -33,7 +33,9 @@ cmake --build build-web --target CurryVSWemby
 `--target CurryVSWemby-run` then serves it and opens it in a browser. Its sound
 plays on a thread of its own, so it needs a cross-origin isolated page and does
 not open as a file. Where the server cannot send the headers for that,
-`App/Web/ServiceWorker.js` adds them, reloading the page once.
+`App/Web/ServiceWorker.js` adds them, reloading the page once. The story starts
+once the shaders it needs are compiled (`App/PipelineWarmUp`), behind the
+loading screen of `App/Web/PageHead.html`.
 
 Each push to `main` publishes it (`.github/workflows/pages.yml`).
 

@@ -8,9 +8,11 @@ nano_add_executable(CurryVSWembyTests
             FrameMeterTests.cpp
             LookGovernorTests.cpp
             StoryTests.cpp
+            WarmUpProgressTests.cpp
             "${PROJECT_SOURCE_DIR}/App/FilmLook.cpp"
             "${PROJECT_SOURCE_DIR}/App/FrameMeter.cpp"
             "${PROJECT_SOURCE_DIR}/App/LookGovernor.cpp"
+            "${PROJECT_SOURCE_DIR}/App/WarmUpProgress.cpp"
         TARGETS
             curry-vs-wemby-story
             eacp-models-render)
