@@ -5,15 +5,19 @@
 namespace CurryVSWemby
 {
 // Takes the look down a step whenever live frames keep coming too slowly, and
-// straight to the lightest where they crawl. It never goes back up, but for
-// one case: when even the lightest look came no faster, the display sets the
-// pace (a 30 Hz one, or a browser saving energy) and not the drawing, so the
-// whole look comes back for good.
+// straight to the lightest where they crawl. It never goes back up, even where
+// lighter looks came no faster: a display that sets the pace (a 30 Hz one, or a
+// browser saving energy) looks just like a processor that cannot keep up.
 class LookGovernor
 {
 public:
     // lightestLook is the most steps there are to take down.
     explicit LookGovernor(int lightestLook);
+
+    // Off while a player has chosen the look: frames count for nothing and
+    // there are no steps to take down. Turned back on, it starts afresh, its
+    // warm-up included.
+    void setEnabled(bool shouldBeEnabled);
 
     // The time since the frame before, which only a film being played should
     // count. Returns whether stepsDown changed.
@@ -22,26 +26,9 @@ public:
     int stepsDown() const;
 
 private:
-    struct Pace
-    {
-        void add(double milliseconds);
-        double average() const;
-
-        double total = 0.0;
-        int frames = 0;
-    };
-
-    void finishStep();
-    bool displaySetsThePace() const;
-
+    int lightest;
+    bool enabled = true;
     EACPModels::Blocks::QualityGovernor governor;
     double secondsToWarmUp;
-    bool holdsWholeLook = false;
-
-    // The frames since the last step, and the quickest and slowest averages
-    // of the steps before.
-    Pace pace;
-    double quickest;
-    double slowest = 0.0;
 };
 } // namespace CurryVSWemby

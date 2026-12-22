@@ -45,6 +45,7 @@ Each push to `main` publishes it (`.github/workflows/pages.yml`).
 | Double click | back to the directed camera |
 | M | mute |
 | = and - | exposure |
+| Settings, top left | quality, resolution and reflections, with the size drawn and the frames a second |
 
 ## Where things are
 

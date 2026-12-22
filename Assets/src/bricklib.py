@@ -120,13 +120,18 @@ class Mesh:
     def add(self, material, position, normal, index, uv=None):
         """`uv` is in metres. Every piece starts somewhere else in the texture,
         so its marks end at its edges."""
+        start = np.mean(position, 0) @ [[17.13, 41.77], [29.51, 13.39], [37.91, 23.17]] % 2
+        self.add_mapped(material, position, normal, index,
+                        (box_mapped(position, normal) if uv is None else uv) + start)
+
+    def add_mapped(self, material, position, normal, index, uv):
+        """A piece whose place in the texture is settled."""
         rows = self.parts.setdefault(material, [[], [], [], 0, []])
         rows[0].append(position)
         rows[1].append(normal)
         rows[2].append(np.asarray(index) + rows[3])
         rows[3] += len(position)
-        start = np.mean(position, 0) @ [[17.13, 41.77], [29.51, 13.39], [37.91, 23.17]] % 2
-        rows[4].append((box_mapped(position, normal) if uv is None else uv) + start)
+        rows[4].append(uv)
 
     def box(self, material, centre, half, rotation=None, bevel=BEVEL):
         sign, inset, normal, index = _BOX
@@ -306,6 +311,49 @@ class Node:
         self.light = self.camera = None
         if parent is not None:
             parent.children.append(self)
+
+
+def merge_static(top, moving):
+    """Fewer draws: bakes the meshes under `top` that never move into one mesh
+    for each quarter of the floor plan, so the camera still culls what is
+    behind it. What a mesh has of one material goes whole to the quarter its
+    middle is in: cutting up what spans the arena would only add draws. Nodes
+    with extras or a light stay as they are, as does all under a `moving` node."""
+    quarters = {}
+
+    def bake(mesh, linear, origin):
+        normals, mirrored = np.linalg.inv(linear), np.linalg.det(linear) < 0
+        for material, (p, n, index, _, uv) in mesh.parts.items():
+            p, n = np.concatenate(p) @ linear.T + origin, np.concatenate(n) @ normals
+            n /= np.linalg.norm(n, axis=1, keepdims=True)
+            index = np.concatenate(index)
+            if mirrored:
+                index = index.reshape(-1, 3)[:, ::-1].reshape(index.shape)
+            # rounded, or noise would pick the side of what is on an axis
+            x, _, z = np.round((p.min(0) + p.max(0)) / 2, 6)
+            quarter = quarters.setdefault((z >= 0, x >= 0), Mesh())
+            quarter.add_mapped(material, p, n, index, np.concatenate(uv))
+
+    def visit(node, linear, origin):
+        """Whether anything is left of the node."""
+        if node in moving:
+            return True
+        origin = linear @ node.t + origin
+        linear = linear @ node.r @ np.diag(node.s)
+        parent = bool(node.children)
+        node.children = [child for child in node.children if visit(child, linear, origin)]
+        if node.extras or node.light or node.camera:
+            return True
+        if node.mesh is None:
+            return bool(node.children) or not parent
+        bake(node.mesh, linear, origin)
+        node.mesh = None
+        return bool(node.children)
+
+    # the merged nodes are children of `top`: its own transform stays on it
+    top.children = [child for child in top.children if visit(child, np.eye(3), np.zeros(3))]
+    for (front, right), mesh in sorted(quarters.items()):
+        Node(f"Arena{'Front' if front else 'Back'}{'Right' if right else 'Left'}", top, mesh=mesh)
 
 
 def srgb(hexcode):

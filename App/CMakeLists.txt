@@ -13,6 +13,7 @@ set_default_target_setting(curry-vs-wemby-story)
 
 eacp_add_app(CurryVSWemby
         FilmLook.cpp
+        FrameMeter.cpp
         LookGovernor.cpp
         Main.cpp
         Offline.cpp
@@ -26,6 +27,15 @@ target_link_libraries(CurryVSWemby PRIVATE
         eacp-models-render
         MakeASound::MSamplerPlayer)
 set_target_properties(CurryVSWemby PROPERTIES MACOSX_BUNDLE TRUE)
+
+# eacp has its UI module where it has text. Without it the settings keep their
+# interface and draw nothing.
+if (EACP_HAS_TEXT)
+    target_sources(CurryVSWemby PRIVATE SettingsOverlay.cpp SettingsPanel.cpp)
+    target_link_libraries(CurryVSWemby PRIVATE eacp-ui)
+else ()
+    target_sources(CurryVSWemby PRIVATE HiddenSettingsOverlay.cpp)
+endif ()
 
 # The scene and its sounds travel inside the app, read back by file name with
 # EACPModels::bundledAssetBytes.

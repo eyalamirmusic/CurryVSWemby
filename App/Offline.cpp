@@ -85,6 +85,9 @@ int renderFilm(const FilmSettings& settings, const FilmPart& part)
                     static_cast<float>(settings.width),
                     static_cast<float>(settings.height)});
 
+    // Reduced makes do with one cascade to keep up; a film has the time.
+    view.options.shadows.cascadeCount = ShadowSettings {}.cascadeCount;
+
     auto rate = static_cast<float>(settings.framesPerSecond);
     auto warp = TimeWarp {};
     auto end = endOf(part, view.story, warp);

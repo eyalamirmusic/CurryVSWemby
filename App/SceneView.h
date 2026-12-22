@@ -2,7 +2,9 @@
 
 #include "CameraDirector.h"
 #include "FilmLook.h"
+#include "FrameMeter.h"
 #include "LookGovernor.h"
+#include "SettingsOverlay.h"
 #include "SoundBoard.h"
 #include "Story.h"
 #include "TimeWarp.h"
@@ -42,8 +44,7 @@ struct SceneView : TouchNavigable<GPU::GPUView>
     void takeOverCamera();
     EACPModels::SceneCamera currentCamera() const;
 
-    // Draws a look this many steps lighter than the quality's own.
-    void lightenLook(int steps);
+    const LookChoices& getLookChoices() const;
 
     void render(GPU::Frame& frame) override;
 
@@ -60,6 +61,14 @@ struct SceneView : TouchNavigable<GPU::GPUView>
     float shutter = filmShutter;
     Renderer renderer;
 
+protected:
+    // Draws what is chosen, that many steps lighter while the quality is Auto.
+    void setLook(const LookChoices& choices, int steps);
+
+    // The size the last frame drew the scene at, as "1707x960 (67%)": the
+    // scale is of the picture's own size.
+    std::string describeDrawnSize() const;
+
 private:
     static constexpr auto orbitShot = -1;
 
@@ -68,6 +77,7 @@ private:
     void followLastFrame(int pictureHeight);
     int currentShot() const;
 
+    LookChoices lookChoices;
     int stepsDown = 0;
     int ballNode = -1;
     EACPModels::Vector<int> playerNodes;
@@ -75,19 +85,32 @@ private:
     // What the last frame showed.
     int drawnShot = orbitShot;
     float drawnTime = 0.f;
+    float drawnScale = 1.f;
+    EACPModels::Blocks::UpscaleSize drawnPicture;
 };
 
 // Plays the scene with its sound, the winning shot in slow motion. Space pauses, the left and right arrows step
 // between the story's beats, R starts over, F switches between the directed
 // camera and an orbit camera (a drag also takes over), M mutes, = and - change
-// the exposure. The look gets lighter where the device cannot keep up.
+// the exposure. The look gets lighter where the device cannot keep up, or is
+// chosen in the settings.
 struct PlayerView final : SceneView
 {
     PlayerView();
 
+    // Changes how the film is drawn and nothing else: it plays on.
+    void setLookChoices(const LookChoices& choices);
+
     void update(Threads::FrameTime time) override;
     void render(GPU::Frame& frame) override;
 
+    void resized() override;
+
+#ifdef __EMSCRIPTEN__
+    void backingScaleChanged() override;
+#endif
+
+    void touchBegan(const Graphics::TouchEvent& event) override;
     void mouseDown(const Graphics::MouseEvent& event) override;
     void mouseDragged(const Graphics::MouseEvent& event) override;
     void mouseWheel(const Graphics::MouseEvent& event) override;
@@ -100,13 +123,17 @@ private:
     void togglePause();
     void updateTitle();
     void keepUp();
+    void showSettings();
 
     LookGovernor governor {lightestLook(quality)};
+    FrameMeter meter;
+    bool settingsAreStale = false;
     Time::Instant lastFrame = Time::Instant::now();
     PlaybackClock clock;
     CueTrack cues;
     MakeASound::MSampler::Player audio {soundBoardMixerOptions()};
     SoundBoard sounds {audio.getMixer(), bundledSound};
     std::string shownTitle;
+    SettingsOverlay settings {*this, reflectionsAreAvailable(quality)};
 };
 } // namespace CurryVSWemby

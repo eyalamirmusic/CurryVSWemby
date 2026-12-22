@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from bricklib import (Finish, GlbWriter, Mesh, Node, hairlines, quat, rx, ry, rz, text_cells,
+from bricklib import (Finish, GlbWriter, Mesh, Node, hairlines, merge_static, quat, rx, ry, rz, text_cells,
                       tiling_noise, unit)
 
 FPS = 30
@@ -1876,6 +1876,7 @@ def main(output):
         channels.append((piece, "scale", [0, 56.6], np.ones((2, 3)) * [[HIDDEN], [1]], "STEP"))
     for actor in effects:
         channels.extend(actor.channels())
+    merge_static(court, {node for node, *_ in channels})
 
     story = {
         "clip": "Story", "seconds": END,

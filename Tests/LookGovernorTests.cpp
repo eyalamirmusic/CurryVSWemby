@@ -102,10 +102,41 @@ auto tHitches = test("LookGovernor/aHitchOrAHiddenTabIsNotSlowness") = []
     }
 };
 
-auto tSlowDisplay = test("LookGovernor/aThirtyHertzDisplayGetsTheLookBack") = []
+auto tEquallySlow = test("LookGovernor/equallySlowLooksStayAtTheLightest") = []
 {
+    // A processor that cannot keep up, or a display or browser held to 30.
     auto governor = LookGovernor {steps};
-    check(play(governor, 20.0, 1.0 / 30.0) == steps + 1);
+    check(play(governor, 20.0, 1.0 / 30.0) == steps);
+    check(governor.stepsDown() == steps);
+    check(play(governor, 60.0, 1.0 / 30.0) == 0);
+    check(governor.stepsDown() == steps, "and keeps it");
+};
+
+auto tDisabled = test("LookGovernor/aChosenLookIsLeftAlone") = []
+{
+    auto governor = warmGovernor();
+    play(governor, 3.0, 1.0 / 40.0);
+    governor.setEnabled(false);
     check(governor.stepsDown() == 0);
-    check(play(governor, 60.0, 1.0 / 30.0) == 0, "and keeps it");
+    check(play(governor, 60.0, 1.0 / 8.0) == 0);
+    check(governor.stepsDown() == 0);
+};
+
+auto tEnabledAgain = test("LookGovernor/startsAfreshWhenTurnedBackOn") = []
+{
+    auto governor = warmGovernor();
+    play(governor, 3.0, 1.0 / 40.0);
+    governor.setEnabled(false);
+    governor.setEnabled(true);
+    check(governor.stepsDown() == 0);
+    check(play(governor, 2.5, 1.0 / 40.0) == 0, "it warms up again");
+    check(play(governor, 4.0, 1.0 / 40.0) >= 1, "and then judges");
+};
+
+auto tStillEnabled = test("LookGovernor/stayingOnKeepsItsSteps") = []
+{
+    auto governor = warmGovernor();
+    play(governor, 3.0, 1.0 / 40.0);
+    governor.setEnabled(true);
+    check(governor.stepsDown() == 1);
 };

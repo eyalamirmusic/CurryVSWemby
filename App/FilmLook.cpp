@@ -46,6 +46,11 @@ ShadowSettings filmShadows(DeviceQuality quality)
     shadows.enabled = true;
     shadows.directionalMapSize = full ? 2048 : 1024;
     shadows.spotMapSize = full ? 2048 : 1024;
+
+    // Every cascade draws the arena again, for a sun that is all but off.
+    if (!full)
+        shadows.cascadeCount = 1;
+
     return shadows;
 }
 
@@ -83,7 +88,7 @@ Blocks::LightShaftSettings filmHaze()
     return haze;
 }
 
-// The looks from the richest to the lightest. Reduced starts at the second.
+// The looks from the richest to the lightest. Reduced starts at NoTracing.
 enum class LookLevel
 {
     Everything,
@@ -96,14 +101,42 @@ enum class LookLevel
 LookLevel richestLevel(DeviceQuality quality)
 {
     return quality == DeviceQuality::Full ? LookLevel::Everything
-                                          : LookLevel::TracedReflections;
+                                          : LookLevel::NoTracing;
 }
 
-LookLevel lookLevel(DeviceQuality quality, int stepsDown)
+LookLevel automaticLevel(DeviceQuality quality, int stepsDown)
 {
     auto level = static_cast<int>(richestLevel(quality)) + stepsDown;
     return static_cast<LookLevel>(
         std::min(level, static_cast<int>(LookLevel::Lightest)));
+}
+
+LookLevel lookLevel(DeviceQuality quality, LookQuality chosen, int stepsDown)
+{
+    switch (chosen)
+    {
+        case LookQuality::Low:
+            return LookLevel::Lightest;
+        case LookQuality::Medium:
+            return LookLevel::NoTracing;
+        case LookQuality::High:
+            return quality == DeviceQuality::Full ? LookLevel::Everything
+                                                  : LookLevel::TracedReflections;
+        case LookQuality::Auto:
+            break;
+    }
+
+    return automaticLevel(quality, stepsDown);
+}
+
+// The quality whose effects the look has. Its pixels and its tracing stay
+// within what the device affords.
+DeviceQuality effectsQuality(DeviceQuality quality, LookQuality chosen)
+{
+    if (chosen == LookQuality::Medium)
+        return DeviceQuality::Reduced;
+
+    return chosen == LookQuality::High ? DeviceQuality::Full : quality;
 }
 
 double pixelBudget(DeviceQuality quality, LookLevel level)
@@ -116,7 +149,7 @@ double pixelBudget(DeviceQuality quality, LookLevel level)
     return level == LookLevel::HalfThePixels ? whole * 0.5 : whole;
 }
 
-void lightenLook(RenderOptions& options, LookLevel level)
+void lightenLook(RenderOptions& options, DeviceQuality quality, LookLevel level)
 {
     if (level >= LookLevel::TracedReflections)
     {
@@ -130,8 +163,6 @@ void lightenLook(RenderOptions& options, LookLevel level)
     if (level >= LookLevel::HalfThePixels)
     {
         options.lightShafts.enabled = false;
-
-        // Every cascade draws the arena again, for a sun that is all but off.
         options.shadows.cascadeCount = 1;
     }
 
@@ -141,8 +172,20 @@ void lightenLook(RenderOptions& options, LookLevel level)
         options.motionBlur.enabled = false;
         options.shadows.directionalMapSize = 512;
         options.shadows.spotMapSize = 512;
-        options.bloom.mipCount = 4;
+        options.bloom.mipCount = quality == DeviceQuality::Full ? 4 : 3;
     }
+}
+
+void chooseReflections(RenderOptions& options,
+                       DeviceQuality quality,
+                       std::optional<bool> chosen)
+{
+    options.rtReflections =
+        chosen.value_or(options.rtReflections) && reflectionsAreAvailable(quality);
+
+    if (options.rtReflections)
+        options.rayTracingTier =
+            Blocks::makeRayTracingTier(rayTracingProfileFor(quality));
 }
 
 // 1 in the middle of the picture, falling to 0 at the corners of a 16:9 one.
@@ -157,39 +200,49 @@ float prominence(float depth, float offAxis, float verticalFov)
 }
 } // namespace
 
-RenderOptions makeFilmLook(DeviceQuality quality, int stepsDown)
+LookChoices withQuality(LookChoices choices, LookQuality quality)
 {
+    choices.quality = quality;
+    choices.reflections.reset();
+    return choices;
+}
+
+bool reflectionsAreAvailable(DeviceQuality quality)
+{
+    return rayTracingIsAffordable(quality);
+}
+
+RenderOptions
+    makeFilmLook(DeviceQuality quality, const LookChoices& choices, int stepsDown)
+{
+    auto effects = effectsQuality(quality, choices.quality);
     auto options = RenderOptions {};
     options.sampleCount = sceneSamples;
     options.environmentIntensity = environmentIntensity;
-    options.shadows = filmShadows(quality);
-    options.bloom = filmBloom(quality);
+    options.shadows = filmShadows(effects);
+    options.bloom = filmBloom(effects);
     options.colourGrading = filmGrading();
 
-    if (rayTracingIsAffordable(quality))
+    // Light is traced once a pixel, where multisampling leaves the joints
+    // between the bricks jagged; only the frames' jitter smooths them. The
+    // upscaler does that at full size too, and where a player has moved away it
+    // leaves no trace of him in the floor's joints, as the temporal
+    // antialiasing does. A software rasteriser, which affords no tracing, has
+    // no time for the upscaler either.
+    options.upscaling.enabled = rayTracingIsAffordable(quality);
+
+    if (effects == DeviceQuality::Full)
     {
         enableRayTracedLighting(options, quality, occlusionRadius);
-
-        // Traced shadows take nearly half of a Reduced frame, more than a
-        // laptop's browser has to spare; there the shadow maps do.
-        options.rtShadows = quality == DeviceQuality::Full;
-
-        // Light is traced once a pixel, where multisampling leaves the joints
-        // between the bricks jagged; only the frames' jitter smooths them. The
-        // upscaler does that at full size too, and where a player has moved
-        // away it leaves no trace of him in the floor's joints, as the
-        // temporal antialiasing does.
-        options.upscaling.enabled = true;
         options.depthOfField.enabled = true;
         options.depthOfField.focalLength = focalLength;
         options.motionBlur.enabled = true;
-        options.motionBlur.samples = quality == DeviceQuality::Full ? 16 : 8;
+        options.motionBlur.samples = 16;
+        options.lightShafts = filmHaze();
     }
 
-    if (quality == DeviceQuality::Full)
-        options.lightShafts = filmHaze();
-
-    lightenLook(options, lookLevel(quality, stepsDown));
+    lightenLook(options, effects, lookLevel(quality, choices.quality, stepsDown));
+    chooseReflections(options, quality, choices.reflections);
     return options;
 }
 
@@ -201,13 +254,15 @@ int lightestLook(DeviceQuality quality)
 
 void fitLookToPicture(RenderOptions& options,
                       DeviceQuality quality,
+                      const LookChoices& choices,
                       int stepsDown,
                       int width,
                       int height)
 {
-    auto budget = pixelBudget(quality, lookLevel(quality, stepsDown));
-    options.renderScale =
-        Blocks::getRenderScaleForPixelBudget(width, height, budget);
+    auto level = lookLevel(quality, choices.quality, stepsDown);
+    auto budget = pixelBudget(quality, level);
+    options.renderScale = choices.renderScale.value_or(
+        Blocks::getRenderScaleForPixelBudget(width, height, budget));
 
     // Both of these antialias by themselves.
     auto temporal = options.temporalAntialiasing.enabled || options.upscales();
