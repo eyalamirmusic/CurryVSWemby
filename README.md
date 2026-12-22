@@ -27,10 +27,14 @@ For the web, with Emscripten 7.0.0 and Ninja:
 
 ```sh
 emcmake cmake -G Ninja -B build-web -DCMAKE_BUILD_TYPE=Release -DCURRY_VS_WEMBY_TESTS=OFF
-cmake --build build-web --target CurryVSWemby-page
+cmake --build build-web --target CurryVSWemby
 ```
 
-That writes the whole app as one page, `build-web/WebPages/CurryVSWemby.html`.
+`--target CurryVSWemby-run` then serves it and opens it in a browser. Its sound
+plays on a thread of its own, so it needs a cross-origin isolated page and does
+not open as a file. Where the server cannot send the headers for that,
+`App/Web/ServiceWorker.js` adds them, reloading the page once.
+
 Each push to `main` publishes it (`.github/workflows/pages.yml`).
 
 ## Controls

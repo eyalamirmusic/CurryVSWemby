@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 
-# The app built Release for the browser, as one self-contained page, on main or
-# by hand on any branch; only main deploys it. The repository's Pages source
-# must be "GitHub Actions" (Settings, Pages).
+# The app built Release for the browser, on main or by hand on any branch; only
+# main deploys it. The repository's Pages source must be "GitHub Actions"
+# (Settings, Pages).
 jobs:
   build:
     name: Build the web page
@@ -35,7 +35,6 @@ jobs:
           evict-old-files: job
           save: ${{ github.event_name == 'push' }}
 
-      # The emsdk brings its own node, which writes the page.
       - name: Install Ninja and Emscripten
         run: |
           sudo apt-get update
@@ -62,12 +61,14 @@ jobs:
           -DCURRY_VS_WEMBY_TESTS=OFF
 
       - name: Build
-        run: cmake --build build --target CurryVSWemby-page
+        run: cmake --build build --target CurryVSWemby
 
+      # Pages cannot send the headers threads need; service-worker.js adds them.
       - name: Collect the site
         run: |
           mkdir site
-          cp build/WebPages/CurryVSWemby.html site/index.html
+          cp build/App/CurryVSWemby.html site/index.html
+          cp build/App/CurryVSWemby.{js,wasm} build/App/{eacp-app,service-worker}.js site
           ls -l site
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

@@ -85,15 +85,64 @@ document.addEventListener('DOMContentLoaded', () =>
                  + 'again; the browser console has the details.');
     };
 
-    if (!navigator.gpu)
-        needsWebGPU();
-    else
+    // Threads need a cross-origin isolated page. Where the server does not make
+    // it one, ServiceWorker.js does, from the page's next load on: the first
+    // visit, and one that goes past the worker (a hard refresh), reload once.
+    // True when the page can run as it is.
+    const isolate = async () =>
+    {
+        if (globalThis.crossOriginIsolated)
+            return true;
+
+        // When the last reload was asked for. This load is that reload if it
+        // began then, however long it took. Going by the time leaves nothing
+        // to clear, which an isolated page, in a process of its own, cannot
+        // reliably do for the next.
+        const key = 'curry-vs-wemby-reloaded-at';
+        const reloadedAt = Number(sessionStorage.getItem(key));
+
+        if (Math.abs(performance.timeOrigin - reloadedAt) < 1000)
+            throw new Error('the page is still not isolated after a reload');
+
+        await navigator.serviceWorker.register('service-worker.js');
+        await navigator.serviceWorker.ready;
+
+        sessionStorage.setItem(key, Date.now());
+
+        // Chrome drops a location.reload() here after a hard refresh of an
+        // isolated page. Without a #fragment this always loads the page.
+        location.replace(location.pathname + location.search);
+        return false;
+    };
+
+    const start = async () =>
+    {
+        if (!navigator.gpu)
+            return needsWebGPU();
+
+        try
+        {
+            if (!await isolate())
+                return;
+        }
+        catch (error)
+        {
+            console.error('Not cross-origin isolated:', error);
+            return fail('Curry VS Wemby runs on threads, which this browser does not '
+                        + 'allow here. Reload the page, or open it in a tab of its own, '
+                        + 'outside private browsing.');
+        }
+
         navigator.gpu.requestAdapter()
             .then(adapter => adapter || needsWebGPU(), needsWebGPU);
 
-    // eacp's script has already run, so take what it has said so far as well.
-    [...output.children].forEach(readLine);
-    readStatus();
+        // eacp's own script, taken out of its page by App/CMakeLists.txt.
+        const script = document.createElement('script');
+        script.src = 'eacp-app.js';
+        script.onerror = () => fail('Curry VS Wemby could not be loaded. Reloading the '
+                                    + 'page may help.');
+        document.body.append(script);
+    };
 
     new MutationObserver(changes =>
     {
@@ -103,5 +152,7 @@ document.addEventListener('DOMContentLoaded', () =>
 
     new MutationObserver(readStatus)
         .observe(status, {attributes: true, childList: true});
+
+    start();
 });
 </script>
