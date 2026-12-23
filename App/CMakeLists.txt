@@ -15,10 +15,12 @@ eacp_add_app(CurryVSWemby
         FilmLook.cpp
         FrameMeter.cpp
         LookGovernor.cpp
+        LookPreparation.cpp
         Main.cpp
         Offline.cpp
         PipelineWarmUp.cpp
         SceneView.cpp
+        WarmUpPace.cpp
         WarmUpProgress.cpp
         BUNDLE_ID com.eyalamir.curryvswemby
         DISPLAY_NAME "Curry VS Wemby"

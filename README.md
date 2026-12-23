@@ -35,7 +35,10 @@ plays on a thread of its own, so it needs a cross-origin isolated page and does
 not open as a file. Where the server cannot send the headers for that,
 `App/Web/ServiceWorker.js` adds them, reloading the page once. The story starts
 once the shaders it needs are compiled (`App/PipelineWarmUp`), behind the
-loading screen of `App/Web/PageHead.html`.
+loading screen of `App/Web/PageHead.html`. Those of the other looks in the
+settings are compiled while it plays, once it has kept up for some seconds; on a
+touch device, or one that does not keep up, only when a look is picked. The look
+on screen stays until the picked one is ready (`App/LookPreparation`).
 
 Each push to `main` publishes it (`.github/workflows/pages.yml`).
 

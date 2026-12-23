@@ -69,6 +69,27 @@ void fitLookToPicture(EACPModels::Render::RenderOptions& options,
                       int width,
                       int height);
 
+// What of a look decides which GPU pipelines draw it: two that are equal here
+// are drawn with the same ones, whatever their sizes and strengths.
+struct LookPipelines
+{
+    bool operator==(const LookPipelines&) const = default;
+
+    int sampleCount = 1;
+    bool upscales = false;
+    bool rtReflections = false;
+    bool rtShadows = false;
+    bool rtAo = false;
+    bool shadows = false;
+    bool bloom = false;
+    bool lightShafts = false;
+    bool depthOfField = false;
+    bool motionBlur = false;
+};
+
+// For options that fitLookToPicture() is done with.
+LookPipelines pipelinesOf(const EACPModels::Render::RenderOptions& options);
+
 // Focuses the lens between the subjects the camera has in its picture, those
 // nearer the middle counting for more, and stops it down as far as keeping
 // them all sharp takes. pictureHeight is in pixels.

@@ -74,4 +74,9 @@ int LookGovernor::stepsDown() const
 {
     return governor.getSettings().startLevel - governor.getLevel();
 }
+
+bool LookGovernor::hasSettled() const
+{
+    return governor.hasDecided();
+}
 } // namespace CurryVSWemby

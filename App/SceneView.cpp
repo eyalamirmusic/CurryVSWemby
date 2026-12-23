@@ -23,6 +23,9 @@ constexpr auto longestStep = 0.1f;
 // The time between two frames of a display.
 constexpr auto usualStep = 1.f / 60.f;
 
+// The side of the shadow maps that nobody sees.
+constexpr auto warmUpShadowMap = 256;
+
 // Going back within this long of a beat's start goes to the beat before it.
 constexpr auto beatGrace = 0.6f;
 
@@ -209,9 +212,30 @@ std::string SceneView::describeDrawnSize() const
                            static_cast<int>(std::lround(drawnScale * 100.f)));
 }
 
+RenderOptions SceneView::fittedLook(const PickedLook& look,
+                                    Graphics::Point size) const
+{
+    auto fitted = makeFilmLook(quality, look.choices, look.stepsDown);
+    fitLookToPicture(fitted,
+                     quality,
+                     look.choices,
+                     look.stepsDown,
+                     static_cast<int>(size.x),
+                     static_cast<int>(size.y));
+    return fitted;
+}
+
+PreparableLook SceneView::preparable(const PickedLook& look) const
+{
+    auto size = Graphics::Point {static_cast<float>(drawnPicture.width),
+                                 static_cast<float>(drawnPicture.height)};
+    return {look, pipelinesOf(fittedLook(look, size))};
+}
+
 void SceneView::drawForWarmUp(Renderer& warmUpRenderer,
                               GPU::Frame& frame,
-                              float moment) const
+                              float moment,
+                              RenderOptions look) const
 {
     const auto& model = scene.getModel();
     auto player = scene.getPlayer();
@@ -221,14 +245,14 @@ void SceneView::drawForWarmUp(Renderer& warmUpRenderer,
     auto ball = pose.getEvaluatedPose().worldMatrixOf(ballNode);
     auto camera = director.cameraAt(moment, transformPoint(ball, Vec3 {}));
 
-    auto size = frame.pixelSize();
-    auto height = static_cast<int>(size.y);
-    auto look = options;
     look.frustumCulling = false;
     look.shadows.cullCasters = false;
-    openShutter(look.motionBlur, shutter, usualStep, height);
-    fitLookToPicture(
-        look, quality, lookChoices, stepsDown, static_cast<int>(size.x), height);
+    look.shadows.directionalMapSize = warmUpShadowMap;
+    look.shadows.spotMapSize = warmUpShadowMap;
+    openShutter(look.motionBlur,
+                shutter,
+                usualStep,
+                static_cast<int>(frame.pixelSize().y));
     warmUpRenderer.render(
         frame, scene.getGpuModel(), camera, look, pose.deformation());
 }
@@ -265,12 +289,12 @@ PlayerView::PlayerView()
         Console::print(Strings::format("CurryVSWemby: playing without sound: {}",
                                        MakeASound::getErrorMessage(error)));
 
-    if (GPU::AsyncPipelines::isSupported())
-        warmUp = std::make_unique<PipelineWarmUp>(warmUpMoments(), arenaLight());
-    else
+    isLoading = GPU::AsyncPipelines::isSupported();
+
+    if (!isLoading)
         start();
 
-    setContinuous(warmUp != nullptr || scene.hasAnimations());
+    setContinuous(isLoading || scene.hasAnimations());
     updateTitle();
 
     settings.onChoose = [this](const LookChoices& choices)
@@ -280,22 +304,40 @@ PlayerView::PlayerView()
 
 void PlayerView::setLookChoices(const LookChoices& choices)
 {
-    if (choices == getLookChoices())
+    if (choices == picked)
         return;
 
-    governor.setEnabled(choices.quality == LookQuality::Auto);
-    setLook(choices, governor.stepsDown());
+    picked = choices;
+    governor.setEnabled(picked.quality == LookQuality::Auto);
+    pickLook();
     showSettings();
     repaint();
+}
+
+void PlayerView::pickLook()
+{
+    auto look = PickedLook {picked, governor.stepsDown()};
+    auto waits = started && GPU::AsyncPipelines::isSupported();
+
+    if (!waits || preparation.pick(preparable(look)))
+        drawLook(look);
+}
+
+void PlayerView::drawLook(const PickedLook& look)
+{
+    setLook(look.choices, look.stepsDown);
+    strain = LookGovernor {1};
 }
 
 void PlayerView::showSettings()
 {
     auto rate = meter.framesPerSecond();
+    auto look = makeFilmLook(quality, picked, governor.stepsDown());
     settings.show(
-        {.choices = getLookChoices(),
-         .reflections = options.rtReflections,
-         .drawnSize = describeDrawnSize(),
+        {.choices = picked,
+         .reflections = look.rtReflections,
+         .drawnSize =
+             preparation.isWaiting() ? "Preparing..." : describeDrawnSize(),
          .frameRate = rate > 0 ? Strings::format("{} fps", rate) : std::string {}});
 }
 
@@ -304,7 +346,7 @@ void PlayerView::update(Threads::FrameTime frameTime)
     if (std::exchange(settingsAreStale, false))
         showSettings();
 
-    if (warmUp != nullptr)
+    if (isLoading)
         return;
 
     // The opening has been drawn by now, and stays for this frame.
@@ -323,24 +365,43 @@ void PlayerView::update(Threads::FrameTime frameTime)
 
 void PlayerView::render(GPU::Frame& frame)
 {
-    if (warmUp != nullptr)
+    if (isLoading)
         warmUpPipelines(frame);
 
-    if (warmUp != nullptr)
+    if (isLoading)
         return;
 
     if (started)
+    {
         keepUp();
+
+        if (GPU::AsyncPipelines::isSupported())
+            prepareLooks(frame);
+    }
 
     SceneView::render(frame);
     reportLatePipelines();
 }
 
+void PlayerView::drawToPrepare(GPU::Frame& frame, const PreparableLook& look)
+{
+    if (warmUp == nullptr)
+        warmUp = std::make_unique<PipelineWarmUp>(warmUpMoments(), arenaLight());
+    else if (preparing != look.pipelines)
+        warmUp->restart();
+
+    preparing = look.pipelines;
+    auto fitted = fittedLook(look.look, frame.pixelSize());
+    warmUp->step(frame,
+                 [&](Renderer& warmUpRenderer, GPU::Frame& target, float moment)
+                 { drawForWarmUp(warmUpRenderer, target, moment, fitted); });
+}
+
 void PlayerView::warmUpPipelines(GPU::Frame& frame)
 {
-    warmUp->step(frame,
-                 [this](Renderer& warmUpRenderer, GPU::Frame& target, float moment)
-                 { drawForWarmUp(warmUpRenderer, target, moment); });
+    auto look = PickedLook {getLookChoices(), governor.stepsDown()};
+    drawToPrepare(
+        frame, {look, pipelinesOf(fittedLook(look, frame.pixelSize()))});
 
     const auto& progress = warmUp->getProgress();
     auto percent = static_cast<int>(progress.share() * 100.f);
@@ -361,7 +422,56 @@ void PlayerView::warmUpPipelines(GPU::Frame& frame)
                                        stats.pending(),
                                        stats.failed));
 
-    warmUp = nullptr;
+    preparation.markReady(preparing);
+    isLoading = false;
+}
+
+bool PlayerView::isBuildingPipelines() const
+{
+    return GPU::AsyncPipelines::stats(GPU::Device::shared()).pending() > 0;
+}
+
+// A phone has little memory for a second renderer and none of its battery to
+// spare, so there a look is prepared when it is picked.
+bool PlayerView::mayWorkAhead() const
+{
+    return !Graphics::primaryPointerIsTouch() && governor.stepsDown() == 0
+           && strain.stepsDown() == 0;
+}
+
+void PlayerView::prepareLooks(GPU::Frame& frame)
+{
+    auto next = preparation.next(mayWorkAhead());
+
+    if (!next)
+    {
+        warmUp = nullptr;
+        return;
+    }
+
+    auto isUrgent = preparation.isWaiting();
+
+    if ((!isUrgent && !strain.hasSettled())
+        || !pace.isDue(isUrgent, isBuildingPipelines()))
+        return;
+
+    pace.stepDrawn();
+    drawToPrepare(frame, *next);
+
+    // What it asked for is not late.
+    knownPipelines = GPU::AsyncPipelines::stats(GPU::Device::shared()).requested;
+
+    if (warmUp->getProgress().state() == WarmUpProgress::State::Warming)
+        return;
+
+    preparation.markReady(preparing);
+
+    // Gone before the look is drawn, which takes as much memory again.
+    if (!preparation.next(mayWorkAhead()))
+        warmUp = nullptr;
+
+    if (!preparation.next(true))
+        Console::print("CurryVSWemby: every look is prepared");
 }
 
 void PlayerView::start()
@@ -370,12 +480,20 @@ void PlayerView::start()
     lastFrame = Time::Instant::now();
     sounds.startCrowd();
 
+    if (!GPU::AsyncPipelines::isSupported())
+        return;
+
+    auto looks = EACPModels::Vector<PreparableLook> {};
+
+    for (const auto& look: looksWithinReach(quality))
+        looks.add(preparable(look));
+
+    preparation.prepareAhead(looks);
+
     // What the loading screen waits for.
-    if (GPU::AsyncPipelines::isSupported())
-        Console::print(
-            Strings::format("CurryVSWemby: ready, {} pipelines in {:.1f} s",
-                            knownPipelines,
-                            (lastFrame - created).seconds()));
+    Console::print(Strings::format("CurryVSWemby: ready, {} pipelines in {:.1f} s",
+                                   knownPipelines,
+                                   (lastFrame - created).seconds()));
 }
 
 // Each is a hitch that the warm-up should have taken.
@@ -414,11 +532,28 @@ void PlayerView::keepUp()
     auto now = Time::Instant::now();
     auto sinceLast = (now - std::exchange(lastFrame, now)).seconds();
 
-    if (scene.getPlayer().isPlaying() && governor.addFrame(sinceLast))
-        setLook(getLookChoices(), governor.stepsDown());
+    pace.addFrame(sinceLast);
 
-    // They are shown before the next frame: this one is open.
+    // The settings are shown before the next frame: this one is open.
     settingsAreStale |= meter.addFrame(sinceLast);
+
+    if (auto due = preparation.addFrame(sinceLast))
+    {
+        drawLook(*due);
+        settingsAreStale = true;
+    }
+
+    // While a look waits, what is on screen is not what a step would lighten.
+    auto isJudged = scene.getPlayer().isPlaying() && !preparation.isWaiting()
+                    && !pace.wasDisturbed(isBuildingPipelines());
+
+    if (!isJudged)
+        return;
+
+    strain.addFrame(sinceLast);
+
+    if (governor.addFrame(sinceLast))
+        pickLook();
 }
 
 void PlayerView::jumpTo(float seconds)

@@ -25,6 +25,9 @@ public:
 
     int stepsDown() const;
 
+    // Whether the look has kept its place for several judgements in a row.
+    bool hasSettled() const;
+
 private:
     int lightest;
     bool enabled = true;

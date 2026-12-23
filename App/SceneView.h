@@ -4,11 +4,13 @@
 #include "FilmLook.h"
 #include "FrameMeter.h"
 #include "LookGovernor.h"
+#include "LookPreparation.h"
 #include "PipelineWarmUp.h"
 #include "SettingsOverlay.h"
 #include "SoundBoard.h"
 #include "Story.h"
 #include "TimeWarp.h"
+#include "WarmUpPace.h"
 
 #include <EACPModelsRender/EACPModelsRender.h>
 #include <MakeASound/MSampler/Player.h>
@@ -71,11 +73,18 @@ protected:
     // scale is of the picture's own size.
     std::string describeDrawnSize() const;
 
-    // Draws a moment, in clip time, as the view would in the look it has now,
-    // with nothing culled and the shutter open, and changes nothing here.
+    // A look as it is drawn in a picture of that size.
+    RenderOptions fittedLook(const PickedLook& look, Graphics::Point size) const;
+
+    // What it takes to draw a look at the size last drawn.
+    PreparableLook preparable(const PickedLook& look) const;
+
+    // Draws a moment, in clip time, as the view would in the look, with
+    // nothing culled and the shutter open, and changes nothing here.
     void drawForWarmUp(Renderer& warmUpRenderer,
                        GPU::Frame& frame,
-                       float moment) const;
+                       float moment,
+                       RenderOptions look) const;
 
     // One in each beat, which between them show everything the story has.
     EACPModels::Vector<float> warmUpMoments() const;
@@ -107,7 +116,9 @@ private:
 // chosen in the settings.
 //
 // Where eacp builds pipelines in the background (the web), nothing plays and
-// nothing but the settings is on screen until those of the look are there.
+// nothing but the settings is on screen until those of the look are there. Once
+// the film has played smoothly for a while, those of the other looks are built
+// between its frames, and one picked before its own are there waits for them.
 struct PlayerView final : SceneView
 {
     PlayerView();
@@ -139,12 +150,31 @@ private:
     void keepUp();
     void showSettings();
 
+    // Draws the picked look, as many steps lighter as the governor says, once
+    // its pipelines are there.
+    void pickLook();
+    void drawLook(const PickedLook& look);
+
     // Until start(), PageHead.html's loading screen covers the view.
     void warmUpPipelines(GPU::Frame& frame);
     void start();
     void reportLatePipelines();
 
+    // After start(), a moment every few frames at the most.
+    void prepareLooks(GPU::Frame& frame);
+    void drawToPrepare(GPU::Frame& frame, const PreparableLook& look);
+    bool mayWorkAhead() const;
+    bool isBuildingPipelines() const;
+
+    // What the settings show. The look drawn follows when it is ready.
+    LookChoices picked;
+
     LookGovernor governor {lightestLook(quality)};
+
+    // Judges the look on screen even where a player chose it, for whether
+    // there is time to prepare others.
+    LookGovernor strain {1};
+
     FrameMeter meter;
     bool settingsAreStale = false;
     Time::Instant lastFrame = Time::Instant::now();
@@ -154,8 +184,17 @@ private:
     SoundBoard sounds {audio.getMixer(), bundledSound};
     std::string shownTitle;
 
+    // With its loading screen up, and then once it plays.
+    bool isLoading = false;
     bool started = false;
+
+    // Kept only while there is something to prepare: its renderer has targets
+    // and shadow maps of its own.
     std::unique_ptr<PipelineWarmUp> warmUp;
+
+    LookPreparation preparation;
+    WarmUpPace pace;
+    LookPipelines preparing;
     int shownPercent = -1;
     int knownPipelines = 0;
     Time::Instant created = Time::Instant::now();

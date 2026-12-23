@@ -30,14 +30,17 @@ public:
     PipelineWarmUp(EACPModels::Vector<float> momentsToDraw,
                    EACPModels::Render::EnvironmentLighting environment);
 
-    // Draws the next moment, into a picture like the frame's own, which is
-    // left empty. No pass may be open.
+    // Draws the next moment, into a smaller picture than the frame's own,
+    // which is left empty. No pass may be open.
     void step(GPU::Frame& frame, const DrawMoment& draw);
+
+    // Measures the progress anew, for the moments to be drawn in another look.
+    void restart();
 
     const WarmUpProgress& getProgress() const;
 
 private:
-    const GPU::Texture& pictureLike(const GPU::Frame& frame);
+    const GPU::Texture& pictureFor(const GPU::Frame& frame);
 
     EACPModels::Vector<float> moments;
     int next = 0;

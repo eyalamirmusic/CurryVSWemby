@@ -269,6 +269,20 @@ void fitLookToPicture(RenderOptions& options,
     options.sampleCount = temporal ? 1 : sceneSamples;
 }
 
+LookPipelines pipelinesOf(const RenderOptions& options)
+{
+    return {.sampleCount = options.sampleCount,
+            .upscales = options.upscales(),
+            .rtReflections = options.rtReflections,
+            .rtShadows = options.rtShadows,
+            .rtAo = options.rtAo,
+            .shadows = options.shadows.enabled,
+            .bloom = options.bloom.enabled,
+            .lightShafts = options.lightShafts.enabled,
+            .depthOfField = options.depthOfField.enabled,
+            .motionBlur = options.motionBlur.enabled};
+}
+
 void focusOnSubjects(Blocks::DepthOfFieldSettings& lens,
                      const SceneCamera& camera,
                      Span<const Vec3> subjects,

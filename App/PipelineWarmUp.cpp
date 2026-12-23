@@ -1,9 +1,26 @@
 #include "PipelineWarmUp.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace CurryVSWemby
 {
+namespace
+{
+constexpr auto pictureShare = 0.25f;
+
+// Enough for every level of the bloom.
+constexpr auto shortestSide = 256;
+
+int shrunkSide(float side)
+{
+    auto whole = static_cast<int>(side);
+    return std::clamp(static_cast<int>(side * pictureShare),
+                      std::min(shortestSide, whole),
+                      whole);
+}
+} // namespace
+
 PipelineWarmUp::PipelineWarmUp(EACPModels::Vector<float> momentsToDraw,
                                EACPModels::Render::EnvironmentLighting environment)
     : moments(std::move(momentsToDraw))
@@ -12,12 +29,18 @@ PipelineWarmUp::PipelineWarmUp(EACPModels::Vector<float> momentsToDraw,
     renderer.setEnvironment(std::move(environment));
 }
 
-// A pipeline is made for its target's format, and a look for its size.
-const GPU::Texture& PipelineWarmUp::pictureLike(const GPU::Frame& frame)
+void PipelineWarmUp::restart()
+{
+    progress = WarmUpProgress {moments.size()};
+    lastStep = Time::Instant::now();
+}
+
+// A pipeline is made for its target's format, whatever the size.
+const GPU::Texture& PipelineWarmUp::pictureFor(const GPU::Frame& frame)
 {
     auto size = frame.pixelSize();
-    auto width = static_cast<int>(size.x);
-    auto height = static_cast<int>(size.y);
+    auto width = shrunkSide(size.x);
+    auto height = shrunkSide(size.y);
     auto format = frame.drawableFormat();
 
     if (picture.has_value() && picture->width() == width
@@ -39,7 +62,7 @@ void PipelineWarmUp::step(GPU::Frame& frame, const DrawMoment& draw)
 
     if (!moments.empty())
     {
-        const auto& target = pictureLike(frame);
+        const auto& target = pictureFor(frame);
         auto redirect = GPU::Frame::Redirect {frame, target, frame.backingScale()};
         auto scope = GPU::AsyncPipelines::Scope {device};
         draw(renderer, frame, moments[next]);
